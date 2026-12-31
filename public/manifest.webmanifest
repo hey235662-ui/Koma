@@ -1,0 +1,11 @@
+{
+  "name": "Koma",
+  "short_name": "Koma",
+  "description": "Stories curated for quiet focus and daily reading.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0E0E0D",
+  "theme_color": "#0E0E0D",
+  "orientation": "portrait-primary",
+  "categories": ["books", "entertainment"]
+}

@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+coverage/
+
+# Environment variables (keep .env.example)
+.env*
+!.env.example
+
+# Editor & OS artifacts
+.DS_Store
+*.log
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# AI Studio & browser QA artifacts
+.aistudio/
+artifacts/
+.playwright-cli/
+
+# Capacitor / Android local build artifacts
+android/app/build/
+android/.gradle/
+android/local.properties
+android/app/src/main/assets/public/

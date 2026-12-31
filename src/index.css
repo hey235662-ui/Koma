@@ -1,0 +1,1527 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --color-accent: #C88A55;
+  --color-accent-hover: #B87A45;
+  --color-footer-bg: #0D0D0C;
+}
+
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* Pure Neutral Matte Obsidian — Zero muddy brown tint */
+  --bg-canvas: #0E0E0D;
+  --bg-surface: #171716;
+  --bg-subtle: #212120;
+  --bg-elevated: rgba(23, 23, 22, 0.94);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text-primary: #F7F6F3;
+  --text-secondary: #A4A19B;
+  --text-muted: #78756F;
+  --pill-active-bg: #F7F6F3;
+  --pill-active-fg: #141413;
+  --shadow-card: 0 12px 30px -14px rgba(0, 0, 0, 0.7);
+  --header-scrolled-bg: rgba(14, 14, 13, 0.84);
+  --dock-bg: rgba(20, 20, 19, 0.78);
+  --dock-border: rgba(255, 255, 255, 0.14);
+  --dock-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.72), 0 4px 12px rgba(0, 0, 0, 0.36);
+  --dock-active-pill: rgba(200, 138, 85, 0.18);
+  --search-stuck-bg: rgba(14, 14, 13, 0.92);
+  --screentone-dot: rgba(255, 255, 255, 0.05);
+  --watermark-color: rgba(255, 255, 255, 0.035);
+  --skeleton-base: #191918;
+  --skeleton-shine: #242422;
+
+  /* Shared brand accent */
+  --accent: #C88A55;
+  --accent-hover: #B87A45;
+  --accent-soft: rgba(200, 138, 85, 0.14);
+  --accent-fg: #141413;
+  --footer-bg: #0D0D0C;
+  --filter-backdrop: rgba(8, 8, 8, 0.62);
+  --filter-handle: rgba(255, 255, 255, 0.22);
+  --filter-track-bg: #0E0E0D;
+  --filter-close-hover: rgba(255, 255, 255, 0.09);
+  --filter-sheet-shadow: 0 -18px 50px -12px rgba(0, 0, 0, 0.8), 0 28px 70px -16px rgba(0, 0, 0, 0.86);
+  --toast-bg: rgba(24, 24, 23, 0.94);
+  --toast-border: rgba(200, 138, 85, 0.32);
+  --toast-shadow: 0 18px 42px -10px rgba(0, 0, 0, 0.78), 0 4px 14px rgba(0, 0, 0, 0.42);
+  --trending-pill-bg: #171716;
+  --trending-pill-border: rgba(255, 255, 255, 0.11);
+  --trending-pill-border-hover: rgba(255, 255, 255, 0.24);
+  --trending-pill-fg: #B5B3AC;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* Warm Editorial Ivory */
+  --bg-canvas: #F7F4EF;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #EFEAE1;
+  --bg-elevated: rgba(255, 255, 255, 0.96);
+  --border-subtle: rgba(20, 20, 19, 0.08);
+  --border-strong: rgba(20, 20, 19, 0.16);
+  --text-primary: #141413;
+  --text-secondary: #625E58;
+  --text-muted: #858078;
+  --pill-active-bg: #141413;
+  --pill-active-fg: #FFFFFF;
+  --shadow-card: 0 10px 26px -14px rgba(20, 20, 19, 0.12);
+  --header-scrolled-bg: rgba(247, 244, 239, 0.88);
+  --dock-bg: rgba(255, 253, 249, 0.82);
+  --dock-border: rgba(20, 20, 19, 0.10);
+  --dock-shadow: 0 16px 38px -14px rgba(20, 20, 19, 0.22), 0 4px 12px rgba(20, 20, 19, 0.08);
+  --dock-active-pill: rgba(200, 138, 85, 0.16);
+  --search-stuck-bg: rgba(247, 244, 239, 0.94);
+  --screentone-dot: rgba(20, 20, 19, 0.06);
+  --watermark-color: rgba(20, 20, 19, 0.045);
+  --skeleton-base: #EAE4DA;
+  --skeleton-shine: #F4EFE7;
+
+  /* Shared brand accent */
+  --accent: #C88A55;
+  --accent-hover: #B87A45;
+  --accent-soft: rgba(200, 138, 85, 0.14);
+  --accent-fg: #141413;
+  --footer-bg: #0D0D0C;
+  --filter-backdrop: rgba(20, 20, 19, 0.42);
+  --filter-handle: rgba(20, 20, 19, 0.18);
+  --filter-track-bg: #F3EFE8;
+  --filter-close-hover: rgba(20, 20, 19, 0.06);
+  --filter-sheet-shadow: 0 -18px 46px -14px rgba(20, 20, 19, 0.18), 0 26px 64px -18px rgba(20, 20, 19, 0.26);
+  --update-compact-cta-fg: #9A602F;
+  --toast-bg: rgba(255, 255, 255, 0.94);
+  --toast-border: rgba(200, 138, 85, 0.28);
+  --toast-shadow: 0 16px 38px -12px rgba(20, 20, 19, 0.24), 0 4px 14px rgba(20, 20, 19, 0.10);
+  --trending-pill-bg: rgba(255, 255, 255, 0.45);
+  --trending-pill-border: rgba(20, 20, 19, 0.12);
+  --trending-pill-border-hover: rgba(20, 20, 19, 0.28);
+  --trending-pill-fg: #45433E;
+}
+
+@layer base {
+  html,
+  body,
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  p,
+  span,
+  a,
+  button,
+  input,
+  textarea,
+  nav,
+  footer,
+  label,
+  small {
+    font-family: var(--font-sans);
+  }
+
+  html {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+    overflow-x: clip;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    min-height: 100dvh;
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+      color 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  button,
+  a {
+    cursor: pointer;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes koma-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.koma-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--skeleton-base) 25%,
+    var(--skeleton-shine) 50%,
+    var(--skeleton-base) 75%
+  );
+  background-size: 200% 100%;
+  animation: koma-shimmer 1.6s ease-in-out infinite;
+}
+
+/* Smooth surface transitions when switching Light <-> Dark */
+.koma-theme-surface {
+  transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Editorial Motion Keyframes (strictly transform & opacity) */
+@keyframes koma-ken-burns {
+  from {
+    transform: scale(1.05);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.koma-ken-burns-active {
+  animation: koma-ken-burns 6000ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform;
+}
+
+@keyframes koma-hero-item-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.koma-hero-stagger {
+  opacity: 0;
+  transform: translateY(10px);
+  animation: koma-hero-item-in 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes koma-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.koma-page-enter {
+  animation: koma-page-in 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Filter Bottom Sheet (mobile) & Centered Modal (desktop) */
+.koma-filter-backdrop {
+  background-color: var(--filter-backdrop);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  opacity: 0;
+  transition: opacity 260ms ease;
+  will-change: opacity;
+}
+
+.koma-filter-backdrop[data-state="open"] {
+  opacity: 1;
+}
+
+.koma-filter-backdrop[data-dragging="true"] {
+  transition: none;
+}
+
+.koma-filter-sheet {
+  background-color: var(--bg-surface);
+  border-top: 1px solid var(--border-subtle);
+  border-left: 1px solid var(--border-subtle);
+  border-right: 1px solid var(--border-subtle);
+  border-bottom: none;
+  border-radius: 28px 28px 0 0;
+  box-shadow: var(--filter-sheet-shadow);
+  width: 100%;
+  max-height: 88svh;
+  transform: translateY(100%);
+  will-change: transform, opacity;
+  transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.koma-filter-sheet[data-state="open"] {
+  transform: translateY(0);
+}
+
+.koma-filter-sheet[data-state="closing"] {
+  transform: translateY(100%);
+  transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.koma-filter-sheet[data-state="springback"] {
+  transform: translateY(0);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.koma-filter-sheet[data-dragging="true"] {
+  transition: none !important;
+}
+
+.koma-filter-close-btn {
+  background-color: transparent;
+  color: var(--text-secondary);
+  transition: background-color 180ms ease, color 180ms ease, transform 140ms ease;
+}
+
+.koma-filter-close-btn:hover {
+  background-color: var(--filter-close-hover);
+  color: var(--text-primary);
+}
+
+.koma-filter-pill {
+  transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 130ms ease;
+}
+
+.koma-trending-pill {
+  background-color: var(--trending-pill-bg);
+  border: 1px solid var(--trending-pill-border);
+  color: var(--trending-pill-fg);
+  font-weight: 500;
+  transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.koma-trending-pill:hover {
+  border-color: var(--trending-pill-border-hover);
+}
+
+.koma-trending-pill[aria-selected="true"] {
+  background-color: var(--pill-active-bg);
+  border-color: var(--pill-active-bg);
+  color: var(--pill-active-fg);
+  font-weight: 600;
+}
+
+.koma-filter-apply-btn {
+  background-color: var(--accent);
+  color: #141413;
+  transition: background-color 180ms ease, transform 140ms ease;
+}
+
+.koma-filter-apply-btn:hover {
+  background-color: var(--accent-hover);
+}
+
+@media (min-width: 768px) {
+  .koma-filter-sheet {
+    border: 1px solid var(--border-subtle);
+    border-radius: 26px;
+    width: 92%;
+    max-width: 480px;
+    max-height: 85vh;
+    opacity: 0;
+    transform: scale(0.96) translateY(10px);
+    transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .koma-filter-sheet[data-state="open"] {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+
+  .koma-filter-sheet[data-state="closing"] {
+    opacity: 0;
+    transform: scale(0.96) translateY(10px);
+    transition: opacity 220ms cubic-bezier(0.32, 0.72, 0, 1),
+      transform 240ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+}
+
+@keyframes koma-dot-sweep {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.koma-dot-progress-fill {
+  transform-origin: left center;
+  animation: koma-dot-sweep 6500ms linear forwards;
+  will-change: transform;
+}
+
+.koma-dot-progress-fill[data-paused="true"] {
+  animation-play-state: paused;
+}
+
+@keyframes koma-bookmark-pop {
+  0% {
+    transform: scale(1);
+  }
+  42% {
+    transform: scale(1.24);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.koma-bookmark-pop {
+  animation: koma-bookmark-pop 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  will-change: transform;
+}
+
+@keyframes koma-card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.koma-card-enter {
+  opacity: 0;
+  transform: translateY(12px) scale(0.98);
+  animation: koma-card-enter 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes koma-shelf-pulse {
+  0% {
+    color: var(--accent);
+  }
+  100% {
+    color: var(--text-primary);
+  }
+}
+
+.koma-shelf-highlight {
+  animation: koma-shelf-pulse 1400ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* One-time section scroll reveal */
+.koma-reveal {
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 480ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 480ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+.koma-reveal[data-visible="true"] {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Continue Reading progress fill */
+.koma-progress-fill {
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.koma-progress-fill[data-visible="true"] {
+  transform: scaleX(var(--progress-scale, 0));
+}
+
+/* Desktop-only silky card & capsule image hover zoom */
+@media (hover: hover) and (pointer: fine) {
+  .koma-card-img {
+    transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .group:hover .koma-card-img {
+    transform: scale(1.04);
+  }
+  .koma-capsule-img {
+    transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 260ms ease;
+  }
+  .group:hover .koma-capsule-img {
+    transform: scale(1.06);
+  }
+}
+
+@media (hover: none) {
+  .koma-card-img,
+  .koma-capsule-img {
+    transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .koma-skeleton,
+  .koma-ken-burns-active,
+  .koma-hero-stagger,
+  .koma-dot-progress-fill,
+  .koma-bookmark-pop,
+  .koma-card-enter,
+  .koma-page-enter,
+  .koma-shelf-highlight,
+  .koma-tab-settle,
+  .koma-chapter-search-enter,
+  .koma-toast-pill,
+  .koma-toast-progress,
+  .koma-modal-pop,
+  .koma-reader-page-enter {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .koma-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .koma-progress-fill {
+    transform: scaleX(var(--progress-scale, 0)) !important;
+    transition: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* Header scrolled frosted bar — smooth 260ms ease morph */
+.koma-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  padding-top: env(safe-area-inset-top);
+  height: calc(64px + env(safe-area-inset-top));
+  background: rgba(14, 14, 13, 0);
+  border-bottom: 1px solid rgba(255, 255, 255, 0);
+  box-shadow: none;
+  backdrop-filter: blur(0px) saturate(100%);
+  -webkit-backdrop-filter: blur(0px) saturate(100%);
+  transition: background-color 260ms ease,
+    border-color 260ms ease,
+    backdrop-filter 260ms ease,
+    -webkit-backdrop-filter 260ms ease;
+}
+
+.koma-header[data-scrolled="true"] {
+  background-color: var(--header-scrolled-bg);
+  border-bottom-color: var(--border-subtle);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+}
+
+/* Mobile header action icons — strictly zero boxes, circles, or filled pills */
+.koma-header-icon-btn {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  min-width: 40px;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.koma-header-icon-btn:hover {
+  background: transparent;
+  opacity: 0.78;
+}
+
+.koma-header-icon-btn:active {
+  background: transparent;
+  transform: scale(0.92);
+}
+
+/* Dedicated isolated Hero Save frosted pill — immune to transformed ancestors */
+.koma-hero-save-btn {
+  position: relative;
+  isolation: isolate;
+  background: rgba(18, 18, 18, 0.42);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  transition: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.koma-hero-save-btn:hover {
+  background: rgba(18, 18, 18, 0.56);
+  border-color: rgba(255, 255, 255, 0.44);
+}
+
+.koma-glass-btn {
+  background: rgba(20, 20, 20, 0.38);
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  transition: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.koma-glass-btn:hover {
+  background: rgba(20, 20, 20, 0.52);
+  border-color: rgba(255, 255, 255, 0.42);
+}
+
+.koma-card-bookmark {
+  background: rgba(18, 18, 18, 0.40);
+  backdrop-filter: blur(10px) saturate(130%);
+  -webkit-backdrop-filter: blur(10px) saturate(130%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  transition: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.koma-card-bookmark:hover {
+  background: rgba(18, 18, 18, 0.56);
+  border-color: rgba(255, 255, 255, 0.38);
+}
+
+.koma-hero-scrim-top {
+  background: linear-gradient(
+    to bottom,
+    rgba(10, 10, 10, 0.58) 0%,
+    rgba(10, 10, 10, 0.18) 22%,
+    transparent 40%
+  );
+}
+
+.koma-hero-scrim-bottom {
+  background: linear-gradient(
+    to top,
+    rgba(10, 10, 10, 0.92) 0%,
+    rgba(10, 10, 10, 0.56) 36%,
+    rgba(10, 10, 10, 0.10) 64%,
+    transparent 100%
+  );
+}
+
+@media (min-width: 1024px) {
+  .koma-hero-scrim-left {
+    background: linear-gradient(
+      to right,
+      rgba(10, 10, 10, 0.72) 0%,
+      rgba(10, 10, 10, 0.38) 34%,
+      rgba(10, 10, 10, 0.08) 62%,
+      transparent 82%
+    );
+  }
+}
+
+.koma-card-scrim {
+  background: linear-gradient(
+    to top,
+    rgba(8, 8, 8, 0.90) 0%,
+    rgba(8, 8, 8, 0.56) 35%,
+    rgba(8, 8, 8, 0.12) 60%,
+    transparent 78%
+  );
+}
+
+/* Art Capsule left-to-right readability veil */
+.koma-capsule-scrim {
+  background: linear-gradient(
+    90deg,
+    rgba(10, 10, 10, 0.94) 0%,
+    rgba(10, 10, 10, 0.80) 48%,
+    rgba(10, 10, 10, 0.30) 76%,
+    rgba(10, 10, 10, 0.08) 100%
+  );
+}
+
+/* Manga Editorial Textures — pure CSS, zero glow */
+.koma-screentone {
+  background-image: radial-gradient(circle, var(--screentone-dot) 1px, transparent 1px);
+  background-size: 14px 14px;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.9) 0%,
+    rgba(0, 0, 0, 0.5) 55%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.9) 0%,
+    rgba(0, 0, 0, 0.5) 55%,
+    transparent 100%
+  );
+}
+
+.koma-watermark {
+  font-family: 'Noto Sans JP', sans-serif;
+  color: var(--watermark-color);
+  font-weight: 800;
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+  pointer-events: none;
+  user-select: none;
+}
+
+.koma-quick-chip {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 140ms ease;
+}
+
+.koma-quick-chip:hover {
+  border-color: var(--accent);
+  color: var(--text-primary);
+  background-color: var(--accent-soft);
+}
+
+/* Explore transparent character bust — pure matte blend into --bg-canvas (zero glow/aura) */
+.koma-character-mask {
+  filter: none;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 50%,
+    rgba(0, 0, 0, 0.58) 72%,
+    rgba(0, 0, 0, 0.14) 88%,
+    transparent 99%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 50%,
+    rgba(0, 0, 0, 0.58) 72%,
+    rgba(0, 0, 0, 0.14) 88%,
+    transparent 99%
+  );
+}
+
+.koma-character-scrim {
+  background: linear-gradient(
+    to top,
+    var(--bg-canvas) 0%,
+    color-mix(in srgb, var(--bg-canvas) 88%, transparent) 28%,
+    color-mix(in srgb, var(--bg-canvas) 40%, transparent) 58%,
+    transparent 100%
+  );
+}
+
+/* Desktop Editorial Banner Card character dissolve into --bg-surface (bottom ~28%, zero glow) */
+.koma-character-mask-surface {
+  filter: none;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 72%,
+    rgba(0, 0, 0, 0.44) 88%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 72%,
+    rgba(0, 0, 0, 0.44) 88%,
+    transparent 100%
+  );
+}
+
+.koma-character-scrim-surface {
+  background: linear-gradient(
+    to top,
+    var(--bg-surface) 0%,
+    color-mix(in srgb, var(--bg-surface) 76%, transparent) 26%,
+    color-mix(in srgb, var(--bg-surface) 22%, transparent) 60%,
+    transparent 100%
+  );
+}
+
+/* Floating Frosted-Glass Pill Dock (Mobile Bottom Nav) */
+.koma-bottom-dock-shell {
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease;
+  will-change: transform;
+}
+
+.koma-bottom-dock-shell[data-hidden="true"] {
+  transform: translate3d(0, calc(100% + 28px), 0);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.koma-toast-position {
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  transition: bottom 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.koma-toast-position[data-dock-visible="false"] {
+  bottom: calc(24px + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 1024px) {
+  .koma-toast-position,
+  .koma-toast-position[data-dock-visible="false"] {
+    bottom: 28px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .koma-bottom-dock-shell,
+  .koma-bottom-dock-shell[data-hidden="true"] {
+    transform: translate3d(0, 0, 0) !important;
+    transition: opacity 180ms ease !important;
+  }
+  .koma-toast-position {
+    transition: none !important;
+  }
+}
+
+.koma-floating-dock {
+  background-color: var(--dock-bg);
+  border: 1px solid var(--dock-border);
+  box-shadow: var(--dock-shadow);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.koma-footer-safe-pb {
+  padding-bottom: calc(108px + env(safe-area-inset-bottom));
+}
+
+.koma-explore-safe-pb {
+  padding-bottom: calc(108px + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 1024px) {
+  .koma-footer-safe-pb {
+    padding-bottom: 40px;
+  }
+  .koma-explore-safe-pb {
+    padding-bottom: 64px;
+  }
+}
+
+/* ================= PHASE 3 — MANGA DETAIL PAGE ================= */
+.koma-detail-float-icon {
+  background-color: rgba(14, 14, 13, 0.32);
+  backdrop-filter: blur(10px) saturate(130%);
+  -webkit-backdrop-filter: blur(10px) saturate(130%);
+  border: none;
+  box-shadow: none;
+  transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.koma-detail-float-icon:hover {
+  background-color: rgba(14, 14, 13, 0.48);
+}
+
+.koma-detail-mobile-header {
+  background-color: transparent;
+  border-bottom: none;
+  backdrop-filter: blur(0px);
+  -webkit-backdrop-filter: blur(0px);
+  transition: background-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    backdrop-filter 240ms ease,
+    -webkit-backdrop-filter 240ms ease;
+}
+
+.koma-detail-mobile-header[data-collapsed="true"] {
+  background-color: color-mix(in srgb, var(--bg-canvas) 94%, transparent);
+  border-bottom: none;
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+}
+
+@keyframes koma-tab-settle-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.koma-tab-settle {
+  animation: koma-tab-settle-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.koma-chapter-search-enter {
+  animation: koma-tab-settle-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.koma-rating-bar {
+  transition: width 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes koma-toast-in {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.95);
+  }
+  8% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  91% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+}
+
+.koma-toast-pill {
+  animation-name: koma-toast-in;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes koma-toast-progress-shrink {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.koma-toast-progress {
+  transform-origin: left center;
+  animation-name: koma-toast-progress-shrink;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  will-change: transform;
+}
+
+@keyframes koma-modal-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.93);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.koma-modal-pop {
+  animation: koma-modal-pop-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+/* ================= PHASE 4 — MANGA READER PAGE ================= */
+.koma-reader-sheet-backdrop {
+  background-color: rgba(8, 8, 8, 0.48);
+  opacity: 0;
+  transition: opacity 240ms ease;
+  will-change: opacity;
+}
+
+.koma-reader-sheet-backdrop[data-state="open"] {
+  opacity: 1;
+}
+
+.koma-reader-sheet-backdrop[data-dragging="true"] {
+  transition: none;
+}
+
+.koma-reader-sheet {
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: none;
+  border-radius: 28px 28px 0 0;
+  box-shadow: 0 -20px 48px -12px rgba(0, 0, 0, 0.55);
+  width: 100%;
+  max-height: 82svh;
+  transform: translateY(100%);
+  will-change: transform, opacity;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.koma-reader-chapters-sheet {
+  max-height: 75svh;
+}
+
+.koma-reader-sheet[data-state="open"] {
+  transform: translateY(0);
+}
+
+.koma-reader-sheet[data-state="closing"] {
+  transform: translateY(100%);
+  transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.koma-reader-sheet[data-state="springback"] {
+  transform: translateY(0);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.koma-reader-sheet[data-dragging="true"] {
+  transition: none !important;
+}
+
+@media (min-width: 768px) {
+  .koma-reader-sheet {
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 24px;
+    width: 92%;
+    max-width: 440px;
+    max-height: 82vh;
+    opacity: 0;
+    transform: scale(0.96) translateY(10px);
+    transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .koma-reader-chapters-sheet {
+    max-width: 440px;
+    max-height: 75vh;
+  }
+
+  .koma-reader-sheet[data-state="open"] {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+
+  .koma-reader-sheet[data-state="closing"] {
+    opacity: 0;
+    transform: scale(0.96) translateY(10px);
+    transition: opacity 200ms cubic-bezier(0.32, 0.72, 0, 1),
+      transform 220ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+}
+
+.koma-reader-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  outline: none;
+  cursor: pointer;
+}
+
+.koma-reader-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 16px;
+  width: 16px;
+  border-radius: 999px;
+  background: #c88a55;
+  border: 2px solid var(--reader-thumb-border, #141413);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  cursor: grab;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.koma-reader-slider:active::-webkit-slider-thumb {
+  transform: scale(1.22);
+  cursor: grabbing;
+}
+
+.koma-reader-slider::-moz-range-thumb {
+  height: 16px;
+  width: 16px;
+  border-radius: 999px;
+  background: #c88a55;
+  border: 2px solid var(--reader-thumb-border, #141413);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  cursor: grab;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.koma-reader-slider:active::-moz-range-thumb {
+  transform: scale(1.22);
+  cursor: grabbing;
+}
+
+@keyframes koma-reader-page-fade {
+  from {
+    opacity: 0.72;
+    transform: translate3d(var(--page-slide-x, 10px), 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.koma-reader-page-enter {
+  animation: koma-reader-page-fade 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.koma-chapter-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: none;
+  transition: background-color 200ms ease, border-color 180ms ease,
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.koma-chapter-card:hover {
+  border-color: rgba(200, 138, 85, 0.45);
+}
+
+.koma-chapter-play {
+  background-color: rgba(200, 138, 85, 0.12);
+  transition: background-color 180ms ease, transform 150ms ease;
+}
+
+.koma-chapter-card:hover .koma-chapter-play {
+  background-color: rgba(200, 138, 85, 0.22);
+  transform: scale(1.05);
+}
+
+.koma-switcher-card:not(.koma-switcher-card-active):hover {
+  border-color: rgba(200, 138, 85, 0.42) !important;
+}
+
+/* ================= PHASE 5 — NEWS & UPDATES ================= */
+@media (hover: hover) and (pointer: fine) {
+  .koma-update-img {
+    transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
+  }
+  .group:hover .koma-update-img {
+    transform: scale(1.03);
+  }
+}
+
+@media (hover: none) {
+  .koma-update-img {
+    transition: none;
+  }
+}
+
+/* ================= PHASE 6B — SHELVES ================= */
+.koma-shelf-mobile-header {
+  background-color: transparent;
+  border-bottom: 1px solid transparent;
+  transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    backdrop-filter 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    -webkit-backdrop-filter 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.koma-shelf-mobile-header[data-scrolled="true"] {
+  background-color: color-mix(in srgb, var(--bg-canvas) 90%, transparent);
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+}
+
+@keyframes koma-add-bar-slide-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -18px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.koma-add-bar-enter {
+  animation: koma-add-bar-slide-in 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes koma-remove-x-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.koma-remove-x-pop {
+  animation: koma-remove-x-pop-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .koma-remove-x-pop,
+  .koma-add-bar-enter {
+    animation: none;
+  }
+}
+
+/* ================= PHASE 7A — AUTHENTICATION & LIVING COVER WALL ================= */
+@keyframes koma-cover-drift-up {
+  from {
+    transform: translate3d(0, 0%, 0);
+  }
+  to {
+    transform: translate3d(0, -50%, 0);
+  }
+}
+
+@keyframes koma-cover-drift-down {
+  from {
+    transform: translate3d(0, -50%, 0);
+  }
+  to {
+    transform: translate3d(0, 0%, 0);
+  }
+}
+
+.koma-cover-wall-track-up {
+  animation: koma-cover-drift-up var(--drift-duration, 32s) linear infinite;
+  will-change: transform;
+}
+
+.koma-cover-wall-track-down {
+  animation: koma-cover-drift-down var(--drift-duration, 34s) linear infinite;
+  will-change: transform;
+}
+
+.koma-auth-veil {
+  background: rgba(14, 14, 13, 0.28);
+}
+
+:root[data-theme="light"] .koma-auth-veil {
+  background: rgba(247, 244, 239, 0.36);
+}
+
+.koma-auth-fade-mobile {
+  background: linear-gradient(
+    to bottom,
+    rgba(14, 14, 13, 0.14) 0%,
+    rgba(14, 14, 13, 0.36) 44%,
+    rgba(14, 14, 13, 0.84) 76%,
+    #0E0E0D 100%
+  );
+}
+
+:root[data-theme="light"] .koma-auth-fade-mobile {
+  background: linear-gradient(
+    to bottom,
+    rgba(247, 244, 239, 0.12) 0%,
+    rgba(247, 244, 239, 0.38) 44%,
+    rgba(247, 244, 239, 0.86) 76%,
+    #F7F4EF 100%
+  );
+}
+
+.koma-auth-vignette-desktop {
+  background:
+    linear-gradient(
+      to right,
+      rgba(14, 14, 13, 0) 0%,
+      rgba(14, 14, 13, 0) 64%,
+      rgba(14, 14, 13, 0.56) 86%,
+      #0E0E0D 100%
+    ),
+    linear-gradient(
+      to top,
+      rgba(10, 10, 9, 0.88) 0%,
+      rgba(10, 10, 9, 0.38) 38%,
+      rgba(10, 10, 9, 0.14) 72%,
+      rgba(10, 10, 9, 0.32) 100%
+    );
+}
+
+:root[data-theme="light"] .koma-auth-vignette-desktop {
+  background:
+    linear-gradient(
+      to right,
+      rgba(247, 244, 239, 0) 0%,
+      rgba(247, 244, 239, 0) 62%,
+      rgba(247, 244, 239, 0.62) 86%,
+      #F7F4EF 100%
+    ),
+    linear-gradient(
+      to top,
+      rgba(20, 18, 15, 0.72) 0%,
+      rgba(20, 18, 15, 0.24) 38%,
+      rgba(247, 244, 239, 0.08) 72%,
+      rgba(20, 18, 15, 0.26) 100%
+    );
+}
+
+.koma-auth-input {
+  background-color: #151514;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: var(--text-primary);
+  transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-theme="light"] .koma-auth-input {
+  background-color: #FFFFFF;
+  border: 1px solid rgba(20, 20, 19, 0.09);
+}
+
+.koma-auth-input::placeholder {
+  color: var(--text-muted);
+}
+
+.koma-auth-input:focus {
+  outline: none;
+  border-color: #C88A55;
+  box-shadow: 0 0 0 3px rgba(200, 138, 85, 0.16);
+}
+
+.koma-auth-input[data-invalid="true"] {
+  border-color: rgba(217, 107, 94, 0.72);
+  box-shadow: 0 0 0 3px rgba(217, 107, 94, 0.14);
+}
+
+.koma-auth-segment-track {
+  background-color: #171716;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+:root[data-theme="light"] .koma-auth-segment-track {
+  background-color: #EDE9E1;
+  border: 1px solid rgba(20, 20, 19, 0.06);
+}
+
+.koma-auth-back-pill {
+  background-color: rgba(20, 20, 19, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #F7F6F3;
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
+  transition: background-color 180ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.koma-auth-back-pill:hover {
+  background-color: rgba(20, 20, 19, 0.72);
+}
+
+:root[data-theme="light"] .koma-auth-back-pill {
+  background-color: rgba(255, 253, 249, 0.76);
+  border: 1px solid rgba(20, 20, 19, 0.14);
+  color: #141413;
+}
+
+:root[data-theme="light"] .koma-auth-back-pill:hover {
+  background-color: rgba(255, 253, 249, 0.92);
+}
+
+.koma-auth-primary-btn {
+  background-color: #C88A55;
+  color: #141413;
+  box-shadow: 0 8px 22px rgba(200, 138, 85, 0.24);
+  transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+}
+
+.koma-auth-primary-btn:hover:not(:disabled) {
+  background-color: #B87A45;
+}
+
+.koma-auth-primary-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+@keyframes koma-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.koma-spinner {
+  animation: koma-spin 700ms linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .koma-cover-wall-track-up,
+  .koma-cover-wall-track-down {
+    animation: none !important;
+    transform: translate3d(0, 0, 0) !important;
+  }
+}
+
+/* ================= PHASE 7B — PROFILE & SETTINGS STUDIO ================= */
+.koma-profile-banner-veil {
+  background: rgba(14, 14, 13, 0.14);
+}
+
+:root[data-theme="light"] .koma-profile-banner-veil {
+  background: rgba(247, 244, 239, 0.22);
+}
+
+.koma-profile-banner-fade {
+  background: linear-gradient(
+    to bottom,
+    rgba(14, 14, 13, 0.08) 0%,
+    rgba(14, 14, 13, 0.28) 38%,
+    rgba(14, 14, 13, 0.78) 72%,
+    #0E0E0D 100%
+  );
+}
+
+:root[data-theme="light"] .koma-profile-banner-fade {
+  background: linear-gradient(
+    to bottom,
+    rgba(247, 244, 239, 0.06) 0%,
+    rgba(247, 244, 239, 0.30) 40%,
+    rgba(247, 244, 239, 0.80) 74%,
+    #F7F4EF 100%
+  );
+}
+
+.koma-profile-edit-btn {
+  background-color: rgba(23, 23, 22, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #F7F6F3;
+  backdrop-filter: blur(12px) saturate(145%);
+  -webkit-backdrop-filter: blur(12px) saturate(145%);
+  transition: background-color 180ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.koma-profile-edit-btn:hover {
+  background-color: rgba(23, 23, 22, 0.88);
+}
+
+:root[data-theme="light"] .koma-profile-edit-btn {
+  background-color: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(20, 20, 19, 0.1);
+  color: #141413;
+}
+
+:root[data-theme="light"] .koma-profile-edit-btn:hover {
+  background-color: rgba(255, 255, 255, 0.9);
+}
+
+/* Global live Reduced Motion toggle wired from Settings */
+:root[data-reduced-motion="true"] {
+  scroll-behavior: auto !important;
+}
+
+:root[data-reduced-motion="true"] .koma-cover-wall-track-up,
+:root[data-reduced-motion="true"] .koma-cover-wall-track-down,
+:root[data-reduced-motion="true"] .koma-ken-burns-active,
+:root[data-reduced-motion="true"] .koma-dot-progress-fill,
+:root[data-reduced-motion="true"] .koma-skeleton,
+:root[data-reduced-motion="true"] .koma-card-enter,
+:root[data-reduced-motion="true"] .koma-page-enter,
+:root[data-reduced-motion="true"] .koma-tab-settle {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+:root[data-reduced-motion="true"] *,
+:root[data-reduced-motion="true"] *::before,
+:root[data-reduced-motion="true"] *::after {
+  transition-duration: 0.01ms !important;
+}
+
+/* ================= PHASE 7C — PROFILE BRAND PILL & FAVORITE SHELF GLOW ================= */
+.koma-profile-brand-pill {
+  background-color: rgba(23, 23, 22, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #F7F6F3;
+  backdrop-filter: blur(12px) saturate(145%);
+  -webkit-backdrop-filter: blur(12px) saturate(145%);
+  transition: background-color 180ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.koma-profile-brand-pill:hover {
+  background-color: rgba(23, 23, 22, 0.8);
+}
+
+:root[data-theme="light"] .koma-profile-brand-pill {
+  background-color: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(20, 20, 19, 0.1);
+  color: #141413;
+}
+
+:root[data-theme="light"] .koma-profile-brand-pill:hover {
+  background-color: rgba(255, 255, 255, 0.9);
+}
+
+.koma-shelf-fav-wash {
+  background: radial-gradient(
+    ellipse 90% 95% at 16% 50%,
+    rgba(200, 138, 85, 0.13) 0%,
+    rgba(200, 138, 85, 0.04) 54%,
+    transparent 92%
+  );
+  transition: background 220ms ease, opacity 180ms ease;
+}
+
+:root[data-theme="light"] .koma-shelf-fav-wash {
+  background: radial-gradient(
+    ellipse 90% 95% at 16% 50%,
+    rgba(200, 138, 85, 0.16) 0%,
+    rgba(200, 138, 85, 0.05) 56%,
+    transparent 94%
+  );
+}
+
+.koma-shelf-fav-cover {
+  filter: drop-shadow(0 0 14px rgba(200, 138, 85, 0.38));
+}
+
+
+
+

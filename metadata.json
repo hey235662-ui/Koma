@@ -1,0 +1,6 @@
+{
+  "name": "Koma",
+  "description": "Koma is a modern, minimal, mobile-first manga reading application curated for quiet focus and daily reading.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
