@@ -97,7 +97,7 @@ export function restoreSavedBookmarkEntry(
 }
 
 /**
- * Parses reading history entries from localStorage.
+ * Parses reading history entries.
  * Returns null ONLY when raw is null (first visit).
  */
 export function parseReadingHistory(raw: string | null): ReadingHistoryEntry[] | null {

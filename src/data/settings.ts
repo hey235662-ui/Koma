@@ -10,6 +10,7 @@ import type {
 
 export type ArticleFontScale = 'sm' | 'md' | 'lg';
 export type DefaultReadingMode = 'vertical' | 'paged';
+export type DownloadFormat = 'pdf' | 'cbz' | 'zip';
 
 export interface KomaSettings {
   theme: 'light' | 'dark';
@@ -18,6 +19,7 @@ export interface KomaSettings {
   defaultReadingMode: DefaultReadingMode;
   articleFontSize: ArticleFontScale;
   showUpdateBadges: boolean;
+  downloadFormat: DownloadFormat;
 }
 
 export interface GenreTasteSegment {
@@ -39,9 +41,6 @@ export interface KomaBackupPayload {
   settings: KomaSettings;
 }
 
-export const SETTINGS_STORAGE_KEY = 'koma_settings';
-export const PINNED_FAVORITES_STORAGE_KEY = 'koma_pinned_favorites';
-
 export const DEFAULT_KOMA_SETTINGS: KomaSettings = {
   theme: 'dark',
   autoHideDock: true,
@@ -49,6 +48,7 @@ export const DEFAULT_KOMA_SETTINGS: KomaSettings = {
   defaultReadingMode: 'vertical',
   articleFontSize: 'md',
   showUpdateBadges: true,
+  downloadFormat: 'pdf',
 };
 
 export function parseKomaSettings(
@@ -83,6 +83,12 @@ export function parseKomaSettings(
         typeof obj.showUpdateBadges === 'boolean'
           ? obj.showUpdateBadges
           : base.showUpdateBadges,
+      downloadFormat:
+        obj.downloadFormat === 'pdf' ||
+        obj.downloadFormat === 'cbz' ||
+        obj.downloadFormat === 'zip'
+          ? obj.downloadFormat
+          : base.downloadFormat,
     };
   } catch {
     return base;
@@ -276,7 +282,7 @@ export function formatBackupFilename(date = new Date()): string {
 
 /**
  * Compresses user-uploaded Banner (max 800px wide, JPEG 0.8) or Avatar
- * (square-cropped 320x320, JPEG 0.82) safely for localStorage persistence.
+ * (square-cropped 320x320, JPEG 0.82) cleanly for cloud profile payloads.
  */
 export async function compressProfileImageFile(
   file: File,
@@ -339,3 +345,25 @@ export async function compressProfileImageFile(
     reader.readAsDataURL(file);
   });
 }
+
+export type EditProfileTab = 'info' | 'appearance';
+
+export function resolveEditProfileTabOnError(
+  currentTab: EditProfileTab,
+  errorField: 'name' | 'username' | null
+): EditProfileTab {
+  if (errorField === 'name' || errorField === 'username') {
+    return 'info';
+  }
+  return currentTab;
+}
+
+export function getCustomAvatarOption(
+  avatar: string | undefined,
+  presets: ReadonlyArray<{ src: string }>
+): string | undefined {
+  const trimmed = avatar?.trim();
+  if (!trimmed) return undefined;
+  return presets.some((preset) => preset.src === trimmed) ? undefined : trimmed;
+}
+

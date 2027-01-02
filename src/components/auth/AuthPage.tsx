@@ -18,8 +18,7 @@ import {
   getPasswordStrength,
   validateEmail,
 } from '../../data/auth';
-import { komaApi } from '../../services/komaApi';
-import type { AuthMode } from '../../types/manga';
+import type { AuthMode, CatalogSeries } from '../../types/manga';
 
 interface AuthPageProps {
   initialMode: AuthMode;
@@ -77,12 +76,17 @@ function CoverColumn({
   );
 }
 
-function LivingCoverWall({ variant }: { variant: 'mobile' | 'desktop' }) {
+function LivingCoverWall({
+  variant,
+  catalog,
+}: {
+  variant: 'mobile' | 'desktop';
+  catalog: CatalogSeries[];
+}) {
   const columns = useMemo(() => {
     const pool = Array.from(
       new Set(
-        komaApi
-          .getExploreCatalog()
+        catalog
           .map((series) => series.cover)
           .filter((src): src is string => Boolean(src))
       )
@@ -99,7 +103,7 @@ function LivingCoverWall({ variant }: { variant: 'mobile' | 'desktop' }) {
       }
       return items;
     });
-  }, [variant]);
+  }, [variant, catalog]);
 
   const durations = variant === 'desktop' ? [34, 29, 36, 31] : [30, 35, 28];
 
@@ -146,6 +150,8 @@ function LivingCoverWall({ variant }: { variant: 'mobile' | 'desktop' }) {
 
 export function AuthPage({ initialMode }: AuthPageProps) {
   const {
+    catalog,
+    siteControls,
     signIn,
     signUp,
     signInWithGoogle,
@@ -216,7 +222,7 @@ export function AuthPage({ initialMode }: AuthPageProps) {
       ? 'Create a Koma account to keep every shelf and chapter close.'
       : 'Sign in to continue right where you left off.';
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
     setErrors({});
@@ -227,20 +233,19 @@ export function AuthPage({ initialMode }: AuthPageProps) {
         setErrors({ email: 'Please enter a valid email address.' });
         return;
       }
-      setIsSubmitting(true);
-      window.setTimeout(() => {
-        setIsSubmitting(false);
-        setResetSentEmail(trimmedEmail);
-        showToast(`Reset link sent to ${trimmedEmail}`, { variant: 'success' });
-      }, 280);
+      setResetSentEmail(trimmedEmail);
+      showToast(`Reset link sent to ${trimmedEmail}`, { variant: 'success' });
       return;
     }
 
     if (isSignUp) {
+      if (!siteControls.allowSignUps) {
+        setErrors({ general: 'New sign ups are temporarily paused.' });
+        return;
+      }
       setIsSubmitting(true);
-      window.setTimeout(() => {
-        const res = signUp({ name, email, password });
-        setIsSubmitting(false);
+      try {
+        const res = await signUp({ name, email, password });
         if (!res.ok) {
           setErrors({
             [res.field]: res.error,
@@ -252,14 +257,17 @@ export function AuthPage({ initialMode }: AuthPageProps) {
           variant: 'success',
         });
         exitAuth();
-      }, 280);
+      } catch {
+        setErrors({ general: 'Unable to create account right now.' });
+      } finally {
+        setIsSubmitting(false);
+      }
       return;
     }
 
     setIsSubmitting(true);
-    window.setTimeout(() => {
-      const res = signIn({ email, password });
-      setIsSubmitting(false);
+    try {
+      const res = await signIn({ email, password });
       if (!res.ok) {
         setErrors({ [res.field]: res.error });
         return;
@@ -268,18 +276,31 @@ export function AuthPage({ initialMode }: AuthPageProps) {
         variant: 'success',
       });
       exitAuth();
-    }, 280);
+    } catch {
+      setErrors({ general: 'Unable to sign in right now.' });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleGoogleSelect = (account: { name?: string; email: string }) => {
-    const res = signInWithGoogle(account);
-    setIsGoogleOpen(false);
-    if (!res.ok) {
-      setErrors({ general: res.error });
-      return;
+  const handleGoogleSelect = async (account: { name?: string; email: string }) => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      const res = await signInWithGoogle(account);
+      setIsGoogleOpen(false);
+      if (!res.ok) {
+        setErrors({ general: res.error });
+        return;
+      }
+      showToast('Signed in with Google', { variant: 'success' });
+      exitAuth();
+    } catch {
+      setIsGoogleOpen(false);
+      setErrors({ general: 'Unable to sign in with Google right now.' });
+    } finally {
+      setIsSubmitting(false);
     }
-    showToast('Signed in with Google', { variant: 'success' });
-    exitAuth();
   };
 
   const activeSegmentIndex = isSignUp ? 1 : 0;
@@ -291,7 +312,7 @@ export function AuthPage({ initialMode }: AuthPageProps) {
     >
       {/* DESKTOP LEFT — 55% Living Cover Wall + Signature Lockup */}
       <aside className="relative hidden min-h-dvh overflow-hidden lg:block">
-        <LivingCoverWall variant="desktop" />
+        <LivingCoverWall variant="desktop" catalog={catalog} />
         <div className="koma-auth-vignette-desktop pointer-events-none absolute inset-0" />
 
         {/* Floating top-left frosted Back pill */}
@@ -329,7 +350,7 @@ export function AuthPage({ initialMode }: AuthPageProps) {
 
       {/* MOBILE TOP — Full-Bleed Living Cover Wall fading seamlessly into --bg-canvas */}
       <div className="relative h-[232px] w-full overflow-hidden sm:h-[245px] lg:hidden">
-        <LivingCoverWall variant="mobile" />
+        <LivingCoverWall variant="mobile" catalog={catalog} />
         <div
           className="koma-auth-fade-mobile pointer-events-none absolute inset-x-0 top-0"
           style={{ bottom: '-2px' }}
@@ -709,11 +730,20 @@ export function AuthPage({ initialMode }: AuthPageProps) {
                 </p>
               )}
 
+              {isSignUp && !siteControls.allowSignUps && (
+                <p
+                  className="px-4 text-[12.5px] font-medium leading-[1.45]"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  New sign ups are temporarily paused by Koma Studio.
+                </p>
+              )}
+
               {/* Primary Warm Caramel CTA */}
               <button
                 type="submit"
-                disabled={isSubmitting}
-                className="koma-auth-primary-btn mt-2 inline-flex h-[50px] w-full items-center justify-center gap-2 rounded-full border-none text-[14.5px] font-bold disabled:opacity-75"
+                disabled={isSubmitting || (isSignUp && !siteControls.allowSignUps)}
+                className="koma-auth-primary-btn mt-2 inline-flex h-[50px] w-full items-center justify-center gap-2 rounded-full border-none text-[14.5px] font-bold disabled:opacity-60"
               >
                 {isSubmitting && (
                   <Loader2

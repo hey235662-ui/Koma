@@ -27,8 +27,6 @@ export interface UpdateShelfPatch {
   customCover?: string;
 }
 
-export const SHELVES_STORAGE_KEY = 'koma_shelves';
-
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
@@ -39,7 +37,7 @@ function isValidCoverMode(value: unknown): value is ShelfCoverMode {
 }
 
 /**
- * Parses persisted shelves from localStorage.
+ * Parses serialized shelves payloads.
  * Returns null ONLY when raw is null (first visit, trigger pre-seeding).
  */
 export function parseShelves(raw: string | null): Shelf[] | null {
@@ -368,7 +366,7 @@ export function formatShelfRelativeTime(updatedAt: number, now = Date.now()): st
 
 /**
  * Safely downscales & compresses a user-uploaded cover photo to max 480px JPEG
- * (quality 0.82) so it never overflows localStorage.
+ * (quality 0.82) for lightweight uploads.
  */
 export async function compressCoverImageFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Clock, FileText, Play, Star } from 'lucide-react';
-import { komaApi } from '../../services/komaApi';
+import { useKoma } from '../../context/KomaContext';
 import type { CatalogSeries, ReadingHistoryEntry } from '../../types/manga';
 import { buildMangaDetail } from '../../utils/detailHelpers';
 import {
@@ -32,6 +32,7 @@ export function HistoryTab({
   onExplore,
   onClearSearch,
 }: HistoryTabProps) {
+  const { heroSlides } = useKoma();
   const groups = groupHistoryByDate(entries);
 
   // Resolve real chapter thumbnails & ratings matching Detail Page Chapter Cards 1:1
@@ -39,7 +40,6 @@ export function HistoryTab({
     const map = new Map<string, { thumbnail: string; rating: number }>();
     const seenManga = new Set<string>();
     const catalogList = Array.from(catalogMap.values());
-    const heroSlides = komaApi.getHeroSlides();
     for (const entry of entries) {
       if (seenManga.has(entry.mangaId)) continue;
       seenManga.add(entry.mangaId);
@@ -54,7 +54,7 @@ export function HistoryTab({
       }
     }
     return map;
-  }, [entries, catalogMap]);
+  }, [entries, catalogMap, heroSlides]);
 
   if (groups.length === 0) {
     const isFiltering = searchQuery.trim().length > 0;

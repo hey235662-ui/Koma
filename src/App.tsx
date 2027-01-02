@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DownloadAppPage } from './components/app/DownloadAppPage';
 import { AuthPage } from './components/auth/AuthPage';
-import { ErrorBoundary } from './components/common/ErrorBoundary';
-import { OfflineBanner } from './components/common/OfflineState';
+import { AppErrorBoundary } from './components/common/AppErrorBoundary';
+import { MaintenanceScreen } from './components/common/MaintenanceScreen';
+import { OfflineBlocker } from './components/common/OfflineBlocker';
 import { MangaDetailPage } from './components/detail/MangaDetailPage';
 import { ShelfDetailPage } from './components/detail/ShelfDetailPage';
 import { ExplorePage } from './components/explore/ExplorePage';
@@ -23,16 +25,27 @@ import { NotificationsPage } from './components/updates/NotificationsPage';
 import { UpdatesPage } from './components/updates/UpdatesPage';
 import { KomaProvider, useKoma } from './context/KomaContext';
 import { GENRE_FILTERS, HOME_ART_CAPSULES } from './data/catalog';
-import { komaApi } from './services/komaApi';
-import type { ArtCapsuleItem, GenreFilter, MangaCardItem } from './types/manga';
+import { VALID_LEGAL_PAGE_IDS } from './data/editorialPages';
+import type {
+  ArtCapsuleItem,
+  GenreFilter,
+  HeroSlide,
+  LegalSupportPageId,
+  MangaCardItem,
+} from './types/manga';
 import { filterTrendingItems } from './utils/catalogHelpers';
-
-const LOAD_MORE_DELAY_MS = 350;
 
 function KomaShell() {
   const {
     theme,
     toggleTheme,
+    siteControls,
+    refreshSiteControls,
+    heroSlides,
+    recommendedItems,
+    initialTrendingItems,
+    hasMoreTrending,
+    loadMoreTrendingBatch,
     savedIds,
     toggleSave,
     activePage,
@@ -47,6 +60,9 @@ function KomaShell() {
     syncedContinueReading,
     navigateTo,
     openMangaDetail,
+    openArticle,
+    openLegalSupportPage,
+    openDownloadApp,
     openLibraryWithTab,
     hasUnreadBellDot,
     openNotifications,
@@ -57,23 +73,32 @@ function KomaShell() {
     settings,
   } = useKoma();
 
-  const heroSlides = useMemo(() => komaApi.getHeroSlides(), []);
-  const recommendedItems = useMemo(() => komaApi.getRecommendedItems(), []);
   const [activeFilter, setActiveFilter] = useState<GenreFilter>('All');
-  const [trendingItems, setTrendingItems] = useState<MangaCardItem[]>(() =>
-    komaApi.getInitialTrendingItems()
-  );
+  const [appendedTrending, setAppendedTrending] = useState<MangaCardItem[]>([]);
   const [loadMoreBatchCount, setLoadMoreBatchCount] = useState(0);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const loadTimerRef = useRef<number | null>(null);
+  const [hasMoreRemote, setHasMoreRemote] = useState(true);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
-      if (loadTimerRef.current !== null) {
-        window.clearTimeout(loadTimerRef.current);
-      }
+      mountedRef.current = false;
     };
   }, []);
+
+  const trendingItems = useMemo(() => {
+    if (appendedTrending.length === 0) return initialTrendingItems;
+    const seen = new Set(initialTrendingItems.map((item) => item.id));
+    return [
+      ...initialTrendingItems,
+      ...appendedTrending.filter((item) => {
+        if (seen.has(item.id)) return false;
+        seen.add(item.id);
+        return true;
+      }),
+    ];
+  }, [initialTrendingItems, appendedTrending]);
 
   const handleSelectHomeCapsule = useCallback(
     (capsule: ArtCapsuleItem) => {
@@ -81,7 +106,6 @@ function KomaShell() {
         setActiveFilter(capsule.genreFilter);
       }
 
-      // Capsules without a Home Trending tab (Romance, Supernatural) jump right into Explore's shelf
       if (
         capsule.targetSectionId.startsWith('genre-') &&
         !capsule.genreFilter
@@ -103,24 +127,99 @@ function KomaShell() {
     [navigateTo]
   );
 
-  const handleLoadMore = useCallback(() => {
+  const handleLoadMore = useCallback(async () => {
     if (isLoadingMore) {
       return;
     }
     setIsLoadingMore(true);
     const nextBatch = loadMoreBatchCount + 1;
-    loadTimerRef.current = window.setTimeout(() => {
-      const appended = komaApi.getLoadMoreBatch(nextBatch);
-      setTrendingItems((prev) => [...prev, ...appended]);
-      setLoadMoreBatchCount(nextBatch);
-      setIsLoadingMore(false);
-    }, LOAD_MORE_DELAY_MS);
-  }, [isLoadingMore, loadMoreBatchCount]);
+    try {
+      const appended = await loadMoreTrendingBatch(nextBatch);
+      if (!mountedRef.current) return;
+      if (appended.length === 0) {
+        setHasMoreRemote(false);
+      } else {
+        setAppendedTrending((prev) => [...prev, ...appended]);
+        setLoadMoreBatchCount(nextBatch);
+      }
+    } finally {
+      if (mountedRef.current) {
+        setIsLoadingMore(false);
+      }
+    }
+  }, [isLoadingMore, loadMoreBatchCount, loadMoreTrendingBatch]);
+
+  const handleHeroExploreClick = useCallback(
+    (slide: HeroSlide) => {
+      if (slide.sourceType === 'custom') {
+        const rawUrl = slide.targetUrl?.trim();
+        if (rawUrl) {
+          if (rawUrl.startsWith('/')) {
+            const clean = rawUrl.replace(/\/+$/, '');
+            if (clean === '/explore') {
+              navigateTo('explore', { instantTop: true });
+              return;
+            }
+            if (clean === '/library') {
+              navigateTo('library', { instantTop: true });
+              return;
+            }
+            if (clean === '/updates') {
+              navigateTo('updates', { instantTop: true });
+              return;
+            }
+            if (clean === '/download-app' || clean === '/download') {
+              openDownloadApp();
+              return;
+            }
+            const legalSlug = clean.slice(1) as LegalSupportPageId;
+            if (VALID_LEGAL_PAGE_IDS.includes(legalSlug)) {
+              openLegalSupportPage(legalSlug);
+              return;
+            }
+          }
+          if (/^https?:\/\//i.test(rawUrl)) {
+            window.location.assign(rawUrl);
+            return;
+          }
+        }
+        if (slide.targetArticleId) {
+          openArticle(slide.targetArticleId);
+          return;
+        }
+        if (slide.targetMangaId) {
+          openMangaDetail(slide.targetMangaId);
+        }
+        return;
+      }
+
+      if (slide.sourceType === 'news' && slide.targetArticleId) {
+        openArticle(slide.targetArticleId);
+        return;
+      }
+
+      openMangaDetail(slide.targetMangaId || slide.id);
+    },
+    [navigateTo, openArticle, openDownloadApp, openLegalSupportPage, openMangaDetail]
+  );
 
   const visibleTrendingItems = useMemo(
     () => filterTrendingItems(trendingItems, activeFilter),
     [trendingItems, activeFilter]
   );
+
+  if (!isOnline) {
+    return <OfflineBlocker onRetry={retryConnection} />;
+  }
+
+  if (siteControls.maintenanceMode) {
+    return (
+      <MaintenanceScreen
+        controls={siteControls}
+        onCheckAgain={refreshSiteControls}
+      />
+    );
+  }
 
   return (
     <div
@@ -140,13 +239,6 @@ function KomaShell() {
       />
 
       <main className="w-full">
-        {!isOnline && activePage !== 'reader' && activePage !== 'auth' && (
-          <OfflineBanner
-            onRetry={retryConnection}
-            hasFixedHeaderAbove={activePage === 'home'}
-          />
-        )}
-
         {activePage === 'auth' ? (
           <AuthPage key="page-auth" initialMode={activeAuthMode} />
         ) : activePage === 'notifications' ? (
@@ -188,7 +280,10 @@ function KomaShell() {
             pageId={activeLegalPage.pageId}
             scrollToFaq={activeLegalPage.scrollToFaq}
             initialIssueType={activeLegalPage.initialIssueType}
+            initialTarget={activeLegalPage.initialTarget}
           />
+        ) : activePage === 'download-app' ? (
+          <DownloadAppPage key="page-download-app" />
         ) : activePage === 'library' ? (
           <LibraryPage key="page-library" />
         ) : activePage === 'explore' ? (
@@ -199,7 +294,7 @@ function KomaShell() {
               slides={heroSlides}
               savedIds={savedIds}
               onToggleSave={toggleSave}
-              onExploreClick={(slideId) => openMangaDetail(slideId)}
+              onExploreClick={handleHeroExploreClick}
             />
 
             <QuickAccessStrip
@@ -229,8 +324,8 @@ function KomaShell() {
               onToggleSave={toggleSave}
               onSelectSeries={(card) => openMangaDetail(card.id, card)}
               isLoadingMore={isLoadingMore}
-              hasMoreCatalog={komaApi.isDemoMode()}
-              onLoadMore={handleLoadMore}
+              hasMoreCatalog={hasMoreTrending && hasMoreRemote}
+              onLoadMore={() => void handleLoadMore()}
               onSeeAll={() => {
                 navigateTo('explore', { instantTop: true });
                 window.scrollTo({ top: 0, behavior: 'instant' });
@@ -256,10 +351,10 @@ export default function App() {
   const [resetKey, setResetKey] = useState(0);
 
   return (
-    <ErrorBoundary onResetView={() => setResetKey((k) => k + 1)}>
+    <AppErrorBoundary onResetView={() => setResetKey((k) => k + 1)}>
       <KomaProvider key={resetKey}>
         <KomaShell />
       </KomaProvider>
-    </ErrorBoundary>
+    </AppErrorBoundary>
   );
 }

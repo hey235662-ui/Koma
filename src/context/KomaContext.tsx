@@ -11,12 +11,10 @@ import {
 import {
   type CreateShelfInput,
   type Shelf,
-  SHELVES_STORAGE_KEY,
   type UpdateShelfPatch,
   addMangaToShelf,
   createShelf,
   deleteShelf,
-  parseShelves,
   removeMangaFromShelf,
   restoreMangaToShelf,
   setMangaShelves,
@@ -25,67 +23,53 @@ import {
   updateShelf,
 } from '../data/shelves';
 import {
-  FAVORITES_MANGA_STORAGE_KEY,
-  parseFavoriteMangaIds,
   removeFavoriteMangaId,
   restoreFavoriteMangaId,
   toggleFavoriteMangaId,
 } from '../data/favorites';
 import {
-  ENGAGEMENT_STORAGE_KEY,
   type EngagementStore,
-  parseEngagementStore,
   recordEntityTime,
   recordEntityVisit,
 } from '../data/engagement';
-import {
-  ACCOUNTS_STORAGE_KEY,
-  AUTH_USER_STORAGE_KEY,
-  type AuthOperationResult,
-  type KomaUser,
-  type StoredAccount,
-  type UpdateProfilePatch,
-  authenticateAccount,
-  parseActiveUser,
-  parseStoredAccounts,
-  registerAccount,
-  signInWithGoogleAccount,
-  updateUserAccount,
+import type {
+  AuthOperationResult,
+  KomaUser,
+  UpdateProfilePatch,
 } from '../data/auth';
 import {
   type KomaSettings,
   DEFAULT_KOMA_SETTINGS,
-  PINNED_FAVORITES_STORAGE_KEY,
-  SETTINGS_STORAGE_KEY,
   buildBackupPayload,
   formatBackupFilename,
   parseBackupPayload,
-  parseKomaSettings,
-  parsePinnedFavorites,
 } from '../data/settings';
 import type { NewsUpdateItem } from '../data/updates';
 import {
-  NOTIFICATIONS_BELL_CLEARED_KEY,
-  NOTIFICATIONS_CLEARED_ALL_KEY,
-  NOTIFICATION_READ_IDS_KEY,
   type NotificationItem,
   countUnreadNotifications,
   markAllNotificationsRead,
   markNotificationRead,
-  parseNotificationReadIds,
-  parseNotificationsBellCleared,
 } from '../data/notifications';
 import type {
   IssueReportCategory,
   LegalSupportPageId,
 } from '../data/editorialPages';
-import { komaApi } from '../services/komaApi';
+import {
+  type KomaPresetsBundle,
+  type QuickSearchChip,
+  komaApi,
+} from '../services/komaApi';
 import type {
   AppPage,
   AuthMode,
   CatalogSeries,
+  CmsPageData,
   ContinueReadingItem,
   ExploreGenre,
+  ExploreShelfConfig,
+  FooterCmsData,
+  HeroSlide,
   LibraryTab,
   MangaCardItem,
   MangaChapter,
@@ -96,19 +80,19 @@ import type {
   ReadingHistoryEntry,
   ReadingProgressEntry,
   SavedBookmarkEntry,
+  SiteControlsConfig,
+  StructuredSubmissionInput,
+  StructuredSubmissionRecord,
   ThemeMode,
 } from '../types/manga';
-import { parseSavedIds, toggleBookmarkId } from '../utils/catalogHelpers';
+import { toggleBookmarkId } from '../utils/catalogHelpers';
 import {
-  parseReadingHistory,
-  parseSavedBookmarks,
   removeSavedBookmarkEntry,
   restoreSavedBookmarkEntry,
   toggleSavedBookmarkEntry,
   upsertReadingHistoryEntry,
 } from '../utils/libraryHelpers';
 import {
-  parseUserReviews,
   popNavEntry,
   pushNavEntry,
   resolveDetailById,
@@ -117,18 +101,12 @@ import {
   DEFAULT_READER_SETTINGS,
   buildSyncedContinueReading,
   getChapterRatingKey,
-  parseChapterRatings,
-  parseReaderSettings,
-  parseReadingProgress,
   upsertReadingProgress,
 } from '../utils/readerHelpers';
 import {
   type ArticleFontSize,
   type ArticleReactionState,
   cycleArticleFontSize,
-  parseArticleFontSize,
-  parseArticleReactions,
-  parseSavedArticles,
   toggleArticleReactionState,
 } from '../utils/updatesHelpers';
 import {
@@ -139,19 +117,6 @@ import {
 import { useAutoHideOnScroll } from '../hooks/useAutoHideOnScroll';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { resolveInitialNavStackFromUrl } from '../utils/routeHelpers';
-
-const THEME_STORAGE_KEY = 'koma:theme';
-const BOOKMARKS_STORAGE_KEY = 'koma:bookmarks';
-const USER_REVIEWS_STORAGE_KEY = 'koma_user_reviews';
-const HELPFUL_REVIEWS_STORAGE_KEY = 'koma_helpful_reviews';
-const READING_PROGRESS_STORAGE_KEY = 'koma_reading_progress';
-const READING_HISTORY_STORAGE_KEY = 'koma_reading_history';
-const HISTORY_CLEARED_STORAGE_KEY = 'koma_history_cleared';
-const READER_SETTINGS_STORAGE_KEY = 'koma_reader_settings';
-const CHAPTER_RATINGS_STORAGE_KEY = 'koma_chapter_ratings';
-const SAVED_ARTICLES_STORAGE_KEY = 'koma_saved_articles';
-const ARTICLE_FONT_SIZE_STORAGE_KEY = 'koma_article_font_size';
-const ARTICLE_REACTIONS_STORAGE_KEY = 'koma_article_reactions';
 
 interface NavigateOptions {
   focusSearch?: boolean;
@@ -169,6 +134,7 @@ export interface ActiveLegalPageState {
   pageId: LegalSupportPageId;
   scrollToFaq?: boolean;
   initialIssueType?: IssueReportCategory;
+  initialTarget?: string;
 }
 
 export type PendingExploreConcept =
@@ -176,9 +142,44 @@ export type PendingExploreConcept =
   | { kind: 'genre'; genre: ExploreGenre; key: number }
   | { kind: 'reset'; key: number };
 
+const DEFAULT_SITE_CONTROLS: SiteControlsConfig = {
+  maintenanceMode: false,
+  maintenanceTitle: 'Scheduled Maintenance',
+  maintenanceMessage: 'Koma is updating right now. Please check back soon.',
+  allowSignUps: true,
+  allowPublicReviews: true,
+  allowDownloads: true,
+  allowGuestReading: true,
+};
+
+const EMPTY_PRESETS: KomaPresetsBundle = {
+  shelfCovers: [],
+  profileBanners: [],
+  profileAvatars: [],
+  defaultProfileBanner: '',
+  googleDemoAccounts: [],
+};
+
 interface KomaContextValue {
+  isHydrating: boolean;
   theme: ThemeMode;
   toggleTheme: () => void;
+  siteControls: SiteControlsConfig;
+  refreshSiteControls: () => Promise<void>;
+  heroSlides: HeroSlide[];
+  recommendedItems: MangaCardItem[];
+  initialTrendingItems: MangaCardItem[];
+  hasMoreTrending: boolean;
+  loadMoreTrendingBatch: (batchIndex: number) => Promise<MangaCardItem[]>;
+  exploreShelves: ExploreShelfConfig[];
+  quickSearchChips: QuickSearchChip[];
+  newsUpdates: NewsUpdateItem[];
+  footerData: FooterCmsData | null;
+  presets: KomaPresetsBundle;
+  getCmsPage: (pageId: LegalSupportPageId) => Promise<CmsPageData>;
+  submitStructuredReport: (
+    input: StructuredSubmissionInput
+  ) => Promise<StructuredSubmissionRecord>;
   savedIds: string[];
   savedEntries: SavedBookmarkEntry[];
   toggleSave: (id: string) => void;
@@ -199,13 +200,26 @@ interface KomaContextValue {
   currentUser: KomaUser | null;
   openAuth: (mode?: AuthMode) => void;
   exitAuth: () => void;
-  signUp: (input: { name: string; email: string; password: string }) => AuthOperationResult;
-  signIn: (input: { email: string; password: string }) => AuthOperationResult;
-  signInWithGoogle: (input: { name?: string; email: string }) => AuthOperationResult;
-  signOut: () => void;
+  signUp: (input: {
+    name: string;
+    email: string;
+    password: string;
+  }) => Promise<AuthOperationResult>;
+  signIn: (input: {
+    email: string;
+    password: string;
+  }) => Promise<AuthOperationResult>;
+  signInWithGoogle: (input: {
+    name?: string;
+    email: string;
+  }) => Promise<AuthOperationResult>;
+  signOut: () => Promise<void>;
   updateProfile: (
     patch: UpdateProfilePatch
-  ) => { ok: true } | { ok: false; field: 'name' | 'username'; error: string };
+  ) => Promise<
+    | { ok: true }
+    | { ok: false; field: 'name' | 'username' | 'general'; error: string }
+  >;
   settings: KomaSettings;
   updateSettings: (patch: Partial<KomaSettings>) => void;
   pinnedFavorites: string[];
@@ -220,7 +234,9 @@ interface KomaContextValue {
   trackShelfVisit: (shelfId: string) => void;
   trackShelfTime: (shelfId: string, deltaSec: number) => void;
   exportLibraryBackup: () => void;
-  importLibraryBackup: (rawJson: string) => { ok: true } | { ok: false; error: string };
+  importLibraryBackup: (
+    rawJson: string
+  ) => Promise<{ ok: true } | { ok: false; error: string }>;
   canGoBack: boolean;
   navigateTo: (
     page: Exclude<
@@ -232,10 +248,12 @@ interface KomaContextValue {
       | 'auth'
       | 'legal'
       | 'notifications'
+      | 'download-app'
       | 'not-found'
     >,
     options?: NavigateOptions
   ) => void;
+  openDownloadApp: () => void;
   notifications: NotificationItem[];
   readNotificationIds: string[];
   hasUnreadBellDot: boolean;
@@ -254,6 +272,7 @@ interface KomaContextValue {
     options?: {
       scrollToFaq?: boolean;
       initialIssueType?: IssueReportCategory;
+      initialTarget?: string;
       replace?: boolean;
     }
   ) => void;
@@ -337,219 +356,6 @@ interface KomaContextValue {
 
 const KomaContext = createContext<KomaContextValue | null>(null);
 
-function getInitialTheme(): ThemeMode {
-  try {
-    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (stored === 'light' || stored === 'dark') {
-      return stored;
-    }
-  } catch {
-    // Ignore storage access errors in restricted contexts
-  }
-  return 'dark';
-}
-
-function getInitialSavedEntries(): SavedBookmarkEntry[] {
-  try {
-    const parsed = parseSavedBookmarks(window.localStorage.getItem(BOOKMARKS_STORAGE_KEY));
-    return parsed === null ? komaApi.getSeededBookmarks() : parsed;
-  } catch {
-    return komaApi.getSeededBookmarks();
-  }
-}
-
-function getInitialReadingHistory(): ReadingHistoryEntry[] {
-  try {
-    const wasCleared = window.localStorage.getItem(HISTORY_CLEARED_STORAGE_KEY) === 'true';
-    const parsed = parseReadingHistory(window.localStorage.getItem(READING_HISTORY_STORAGE_KEY));
-    if (wasCleared) {
-      return parsed ?? [];
-    }
-    if (parsed === null || parsed.length === 0) {
-      return komaApi.getSeededHistory();
-    }
-    return parsed;
-  } catch {
-    return komaApi.getSeededHistory();
-  }
-}
-
-function getInitialUserReviews(): Record<string, MangaReview[]> {
-  try {
-    return parseUserReviews(window.localStorage.getItem(USER_REVIEWS_STORAGE_KEY));
-  } catch {
-    return {};
-  }
-}
-
-function getInitialHelpfulIds(): string[] {
-  try {
-    return parseSavedIds(window.localStorage.getItem(HELPFUL_REVIEWS_STORAGE_KEY));
-  } catch {
-    return [];
-  }
-}
-
-function getInitialReadingProgress(): Record<string, ReadingProgressEntry> {
-  try {
-    return parseReadingProgress(window.localStorage.getItem(READING_PROGRESS_STORAGE_KEY));
-  } catch {
-    return {};
-  }
-}
-
-function getInitialReaderSettings(): ReaderSettings {
-  try {
-    return parseReaderSettings(window.localStorage.getItem(READER_SETTINGS_STORAGE_KEY));
-  } catch {
-    return { ...DEFAULT_READER_SETTINGS };
-  }
-}
-
-function getInitialChapterRatings(): Record<string, number> {
-  try {
-    return parseChapterRatings(window.localStorage.getItem(CHAPTER_RATINGS_STORAGE_KEY));
-  } catch {
-    return {};
-  }
-}
-
-function getInitialSavedArticles(): string[] {
-  try {
-    return parseSavedArticles(window.localStorage.getItem(SAVED_ARTICLES_STORAGE_KEY));
-  } catch {
-    return [];
-  }
-}
-
-function getInitialArticleFontSize(): ArticleFontSize {
-  try {
-    return parseArticleFontSize(window.localStorage.getItem(ARTICLE_FONT_SIZE_STORAGE_KEY));
-  } catch {
-    return 'md';
-  }
-}
-
-function getInitialSettings(): KomaSettings {
-  const fallbackTheme = getInitialTheme();
-  try {
-    const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
-    if (raw !== null) {
-      return parseKomaSettings(raw, fallbackTheme);
-    }
-    return {
-      ...DEFAULT_KOMA_SETTINGS,
-      theme: fallbackTheme,
-      articleFontSize: getInitialArticleFontSize(),
-    };
-  } catch {
-    return { ...DEFAULT_KOMA_SETTINGS, theme: fallbackTheme };
-  }
-}
-
-function getInitialPinnedFavorites(): string[] {
-  try {
-    const parsed = parsePinnedFavorites(
-      window.localStorage.getItem(PINNED_FAVORITES_STORAGE_KEY)
-    );
-    return parsed === null ? komaApi.getSeededPinnedFavorites() : parsed;
-  } catch {
-    return komaApi.getSeededPinnedFavorites();
-  }
-}
-
-function getInitialArticleReactions(): Record<string, ArticleReactionState> {
-  try {
-    return parseArticleReactions(window.localStorage.getItem(ARTICLE_REACTIONS_STORAGE_KEY));
-  } catch {
-    return {};
-  }
-}
-
-function getInitialShelves(): Shelf[] {
-  try {
-    const parsed = parseShelves(window.localStorage.getItem(SHELVES_STORAGE_KEY));
-    return parsed === null ? komaApi.getSeededShelves() : parsed;
-  } catch {
-    return komaApi.getSeededShelves();
-  }
-}
-
-function getInitialStoredAccounts(): StoredAccount[] {
-  try {
-    const parsed = parseStoredAccounts(
-      window.localStorage.getItem(ACCOUNTS_STORAGE_KEY)
-    );
-    if (parsed === null || parsed.length === 0) {
-      return komaApi.getSeededAccounts();
-    }
-    return parsed;
-  } catch {
-    return komaApi.getSeededAccounts();
-  }
-}
-
-function getInitialAuthUser(): KomaUser | null {
-  try {
-    return parseActiveUser(window.localStorage.getItem(AUTH_USER_STORAGE_KEY));
-  } catch {
-    return null;
-  }
-}
-
-function getInitialFavoriteMangaIds(): string[] {
-  try {
-    const parsed = parseFavoriteMangaIds(
-      window.localStorage.getItem(FAVORITES_MANGA_STORAGE_KEY)
-    );
-    return parsed === null ? komaApi.getSeededFavoriteMangaIds() : parsed;
-  } catch {
-    return komaApi.getSeededFavoriteMangaIds();
-  }
-}
-
-function getInitialEngagementStore(): EngagementStore {
-  try {
-    const parsed = parseEngagementStore(
-      window.localStorage.getItem(ENGAGEMENT_STORAGE_KEY)
-    );
-    return parsed === null ? komaApi.getSeededEngagementStore() : parsed;
-  } catch {
-    return komaApi.getSeededEngagementStore();
-  }
-}
-
-function getInitialBellCleared(): boolean {
-  try {
-    return parseNotificationsBellCleared(
-      window.localStorage.getItem(NOTIFICATIONS_BELL_CLEARED_KEY)
-    );
-  } catch {
-    return false;
-  }
-}
-
-function getInitialNotificationReadIds(): string[] {
-  try {
-    const parsed = parseNotificationReadIds(
-      window.localStorage.getItem(NOTIFICATION_READ_IDS_KEY)
-    );
-    return parsed === null ? komaApi.getDefaultReadNotificationIdsForMode() : parsed;
-  } catch {
-    return komaApi.getDefaultReadNotificationIdsForMode();
-  }
-}
-
-function getInitialNotificationsClearedAll(): boolean {
-  try {
-    return parseNotificationsBellCleared(
-      window.localStorage.getItem(NOTIFICATIONS_CLEARED_ALL_KEY)
-    );
-  } catch {
-    return false;
-  }
-}
-
 function getInitialNavStack(): NavEntry[] {
   try {
     return resolveInitialNavStackFromUrl(
@@ -572,55 +378,54 @@ function resetBrowserUrlIfSubpath() {
 }
 
 export function KomaProvider({ children }: { children: ReactNode }) {
-  const [settings, setSettings] = useState<KomaSettings>(getInitialSettings);
+  const [isHydrating, setIsHydrating] = useState(true);
+  const [siteControls, setSiteControls] =
+    useState<SiteControlsConfig>(DEFAULT_SITE_CONTROLS);
+  const [heroSlides, setHeroSlides] = useState<HeroSlide[]>([]);
+  const [recommendedItems, setRecommendedItems] = useState<MangaCardItem[]>([]);
+  const [initialTrendingItems, setInitialTrendingItems] = useState<MangaCardItem[]>([]);
+  const [continueReadingSeed, setContinueReadingSeed] = useState<ContinueReadingItem[]>([]);
+  const [hasMoreTrending, setHasMoreTrending] = useState(false);
+  const [catalog, setCatalog] = useState<CatalogSeries[]>([]);
+  const [exploreShelves, setExploreShelves] = useState<ExploreShelfConfig[]>([]);
+  const [quickSearchChips, setQuickSearchChips] = useState<QuickSearchChip[]>([]);
+  const [newsUpdates, setNewsUpdates] = useState<NewsUpdateItem[]>([]);
+  const [allNotifications, setAllNotifications] = useState<NotificationItem[]>([]);
+  const [footerData, setFooterData] = useState<FooterCmsData | null>(null);
+  const [presets, setPresets] = useState<KomaPresetsBundle>(EMPTY_PRESETS);
+
+  const [settings, setSettings] = useState<KomaSettings>(() => ({
+    ...DEFAULT_KOMA_SETTINGS,
+  }));
   const theme: ThemeMode = settings.theme;
   const articleFontSize: ArticleFontSize = settings.articleFontSize;
-  const [pinnedFavorites, setPinnedFavoritesState] = useState<string[]>(
-    getInitialPinnedFavorites
-  );
-  const [favoriteMangaIds, setFavoriteMangaIds] = useState<string[]>(
-    getInitialFavoriteMangaIds
-  );
-  const [engagement, setEngagement] = useState<EngagementStore>(
-    getInitialEngagementStore
-  );
-  const [accounts, setAccounts] = useState<StoredAccount[]>(
-    getInitialStoredAccounts
-  );
-  const [currentUser, setCurrentUser] = useState<KomaUser | null>(
-    getInitialAuthUser
-  );
-  const [savedEntries, setSavedEntries] = useState<SavedBookmarkEntry[]>(
-    getInitialSavedEntries
-  );
+
+  const [currentUser, setCurrentUser] = useState<KomaUser | null>(null);
+  const [pinnedFavorites, setPinnedFavoritesState] = useState<string[]>([]);
+  const [favoriteMangaIds, setFavoriteMangaIds] = useState<string[]>([]);
+  const [engagement, setEngagement] = useState<EngagementStore>({
+    manga: {},
+    shelves: {},
+  });
+  const [savedEntries, setSavedEntries] = useState<SavedBookmarkEntry[]>([]);
   const savedIds = useMemo(
     () => savedEntries.map((entry) => entry.mangaId),
     [savedEntries]
   );
-  const [readingHistory, setReadingHistory] = useState<ReadingHistoryEntry[]>(
-    getInitialReadingHistory
-  );
-  const [shelves, setShelves] = useState<Shelf[]>(getInitialShelves);
+  const [readingHistory, setReadingHistory] = useState<ReadingHistoryEntry[]>([]);
+  const [shelves, setShelves] = useState<Shelf[]>([]);
   const [addingToShelfId, setAddingToShelfId] = useState<string | null>(null);
   const [navStack, setNavStack] = useState<NavEntry[]>(getInitialNavStack);
-  const [bellUnreadCleared, setBellUnreadCleared] = useState<boolean>(
-    getInitialBellCleared
-  );
-  const [readNotificationIds, setReadNotificationIds] = useState<string[]>(
-    getInitialNotificationReadIds
-  );
-  const [notificationsClearedAll, setNotificationsClearedAll] = useState<boolean>(
-    getInitialNotificationsClearedAll
-  );
-  const catalog = useMemo(() => komaApi.getExploreCatalog(), []);
-  const heroSlides = useMemo(() => komaApi.getHeroSlides(), []);
-  const continueReadingSeed = useMemo(() => komaApi.getContinueReadingSeed(), []);
-  const newsUpdates = useMemo(() => komaApi.getUpdates(), []);
-  const initialNotifications = useMemo(() => komaApi.getNotifications(), []);
+
+  const [bellUnreadCleared, setBellUnreadCleared] = useState(false);
+  const [readNotificationIds, setReadNotificationIds] = useState<string[]>([]);
+  const [notificationsClearedAll, setNotificationsClearedAll] = useState(false);
+
   const notifications = useMemo(
-    () => (notificationsClearedAll ? [] : initialNotifications),
-    [notificationsClearedAll, initialNotifications]
+    () => (notificationsClearedAll ? [] : allNotifications),
+    [notificationsClearedAll, allNotifications]
   );
+
   const hasUnreadBellDot = useMemo(
     () =>
       !bellUnreadCleared &&
@@ -628,6 +433,7 @@ export function KomaProvider({ children }: { children: ReactNode }) {
       countUnreadNotifications(notifications, readNotificationIds) > 0,
     [bellUnreadCleared, notificationsClearedAll, notifications, readNotificationIds]
   );
+
   const { isOnline, retryConnection: rawRetryConnection } = useOnlineStatus();
   const [fallbackCards, setFallbackCards] = useState<Record<string, MangaCardItem>>({});
   const [focusSearchSignal, setFocusSearchSignal] = useState(0);
@@ -642,27 +448,19 @@ export function KomaProvider({ children }: { children: ReactNode }) {
     key: number;
   } | null>(null);
 
-  const [userReviews, setUserReviews] = useState<Record<string, MangaReview[]>>(
-    getInitialUserReviews
-  );
-  const [helpfulReviewIds, setHelpfulReviewIds] = useState<string[]>(
-    getInitialHelpfulIds
-  );
+  const [userReviews, setUserReviews] = useState<Record<string, MangaReview[]>>({});
+  const [helpfulReviewIds, setHelpfulReviewIds] = useState<string[]>([]);
   const [readingProgress, setReadingProgress] = useState<
     Record<string, ReadingProgressEntry>
-  >(getInitialReadingProgress);
-  const [readerSettings, setReaderSettings] = useState<ReaderSettings>(
-    getInitialReaderSettings
-  );
-  const [chapterRatings, setChapterRatings] = useState<Record<string, number>>(
-    getInitialChapterRatings
-  );
-  const [savedArticleIds, setSavedArticleIds] = useState<string[]>(
-    getInitialSavedArticles
-  );
+  >({});
+  const [readerSettings, setReaderSettings] = useState<ReaderSettings>(() => ({
+    ...DEFAULT_READER_SETTINGS,
+  }));
+  const [chapterRatings, setChapterRatings] = useState<Record<string, number>>({});
+  const [savedArticleIds, setSavedArticleIds] = useState<string[]>([]);
   const [articleReactions, setArticleReactions] = useState<
     Record<string, ArticleReactionState>
-  >(getInitialArticleReactions);
+  >({});
 
   const [toast, setToast] = useState<{
     message: string | null;
@@ -687,386 +485,6 @@ export function KomaProvider({ children }: { children: ReactNode }) {
       if (released) return;
       released = true;
       setOverlayCount((n) => Math.max(0, n - 1));
-    };
-  }, []);
-
-  const catalogMap = useMemo(
-    () => new Map(catalog.map((item) => [item.id, item])),
-    [catalog]
-  );
-
-  const currentEntry = navStack[navStack.length - 1] ?? { type: 'home', scrollY: 0 };
-  const activePage: AppPage = currentEntry.type;
-  const activeMangaId =
-    currentEntry.type === 'detail' || currentEntry.type === 'reader'
-      ? currentEntry.mangaId
-      : null;
-  const activeArticleId =
-    currentEntry.type === 'article' ? currentEntry.articleId : null;
-  const activeArticle = useMemo(() => {
-    if (!activeArticleId) {
-      return null;
-    }
-    return newsUpdates.find((item) => item.id === activeArticleId && item.article) ?? null;
-  }, [activeArticleId, newsUpdates]);
-  const activeShelfId = currentEntry.type === 'shelf' ? currentEntry.shelfId : null;
-  const activeShelf = useMemo(
-    () => (activeShelfId ? shelves.find((s) => s.id === activeShelfId) ?? null : null),
-    [activeShelfId, shelves]
-  );
-  const activeAuthMode: AuthMode =
-    currentEntry.type === 'auth' ? currentEntry.mode : 'signin';
-  const activeLegalPage = useMemo<ActiveLegalPageState | null>(() => {
-    if (currentEntry.type !== 'legal') {
-      return null;
-    }
-    return {
-      pageId: currentEntry.pageId,
-      scrollToFaq: currentEntry.scrollToFaq,
-      initialIssueType: currentEntry.initialIssueType,
-    };
-  }, [currentEntry]);
-  const canGoBack = navStack.length > 1;
-  const isFullScreenRoute =
-    activePage === 'detail' ||
-    activePage === 'reader' ||
-    activePage === 'article' ||
-    activePage === 'shelf' ||
-    activePage === 'auth' ||
-    activePage === 'legal' ||
-    activePage === 'notifications' ||
-    activePage === 'not-found';
-  const dockResetKey = `${activePage}-${navStack.length}-${activeMangaId ?? ''}-${activeArticleId ?? ''}-${activeShelfId ?? ''}-${activeLegalPage?.pageId ?? ''}`;
-  const { isVisible: isDockVisible, resetVisibility: resetDockVisibility } =
-    useAutoHideOnScroll({
-      enabled: !isFullScreenRoute && settings.autoHideDock,
-      frozen: overlayCount > 0,
-      resetKey: dockResetKey,
-    });
-
-  useEffect(() => {
-    if (!settings.autoHideDock) {
-      resetDockVisibility();
-    }
-  }, [settings.autoHideDock, resetDockVisibility]);
-
-  const activeDetail = useMemo(() => {
-    if (!activeMangaId) {
-      return null;
-    }
-    return resolveDetailById(
-      activeMangaId,
-      catalogMap,
-      fallbackCards[activeMangaId] ?? null,
-      catalog,
-      { heroSlides, continueReadingItems: continueReadingSeed }
-    );
-  }, [activeMangaId, catalogMap, fallbackCards, catalog, heroSlides, continueReadingSeed]);
-
-  const activeReader = useMemo<ActiveReaderState | null>(() => {
-    if (currentEntry.type !== 'reader' || !activeDetail) {
-      return null;
-    }
-    const found =
-      activeDetail.chapters.find((c) => c.number === currentEntry.chapterNumber) ??
-      activeDetail.chapters[activeDetail.chapters.length - 1];
-    if (!found) {
-      return null;
-    }
-    return {
-      detail: activeDetail,
-      chapter: found,
-      initialPage: currentEntry.initialPage,
-    };
-  }, [currentEntry, activeDetail]);
-
-  const syncedContinueReading = useMemo(
-    () =>
-      buildSyncedContinueReading(
-        continueReadingSeed,
-        readingProgress,
-        catalogMap,
-        fallbackCards,
-        undefined,
-        heroSlides
-      ),
-    [continueReadingSeed, readingProgress, catalogMap, fallbackCards, heroSlides]
-  );
-
-  // Restore scroll position cleanly after navigation stack changes mount target view
-  useEffect(() => {
-    if (pendingRestoreScrollRef.current === null) {
-      return;
-    }
-    const targetY = pendingRestoreScrollRef.current;
-    pendingRestoreScrollRef.current = null;
-    window.requestAnimationFrame(() => {
-      window.scrollTo({ top: targetY, behavior: 'auto' });
-      window.requestAnimationFrame(() => {
-        window.scrollTo({ top: targetY, behavior: 'auto' });
-      });
-    });
-  }, [navStack]);
-
-  // Sync theme attribute, meta theme-color, and localStorage
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    const metaTheme = document.getElementById('meta-theme-color');
-    if (metaTheme) {
-      metaTheme.setAttribute(
-        'content',
-        theme === 'light' ? '#F7F4EF' : '#0E0E0D'
-      );
-    }
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [theme]);
-
-  // Persist unified settings and sync reduced-motion attribute
-  useEffect(() => {
-    document.documentElement.setAttribute(
-      'data-reduced-motion',
-      settings.reducedMotion ? 'true' : 'false'
-    );
-    try {
-      window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [settings]);
-
-  // Persist pinned top-3 favorites
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        PINNED_FAVORITES_STORAGE_KEY,
-        JSON.stringify(pinnedFavorites.slice(0, 3))
-      );
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [pinnedFavorites]);
-
-  // Persist favorited manga IDs
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        FAVORITES_MANGA_STORAGE_KEY,
-        JSON.stringify(favoriteMangaIds)
-      );
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [favoriteMangaIds]);
-
-  // Persist live manga & shelf engagement metrics
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        ENGAGEMENT_STORAGE_KEY,
-        JSON.stringify(engagement)
-      );
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [engagement]);
-
-  // Persist bookmarked series entries (chronological)
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        BOOKMARKS_STORAGE_KEY,
-        JSON.stringify(savedEntries)
-      );
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [savedEntries]);
-
-  // Persist reading history entries
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        READING_HISTORY_STORAGE_KEY,
-        JSON.stringify(readingHistory)
-      );
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [readingHistory]);
-
-  // Persist user reviews
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        USER_REVIEWS_STORAGE_KEY,
-        JSON.stringify(userReviews)
-      );
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [userReviews]);
-
-  // Persist helpful review toggles
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        HELPFUL_REVIEWS_STORAGE_KEY,
-        JSON.stringify(helpfulReviewIds)
-      );
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [helpfulReviewIds]);
-
-  // Persist reading progress
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        READING_PROGRESS_STORAGE_KEY,
-        JSON.stringify(readingProgress)
-      );
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [readingProgress]);
-
-  // Persist reader settings
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        READER_SETTINGS_STORAGE_KEY,
-        JSON.stringify(readerSettings)
-      );
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [readerSettings]);
-
-  // Persist chapter ratings
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        CHAPTER_RATINGS_STORAGE_KEY,
-        JSON.stringify(chapterRatings)
-      );
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [chapterRatings]);
-
-  // Persist saved articles
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        SAVED_ARTICLES_STORAGE_KEY,
-        JSON.stringify(savedArticleIds)
-      );
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [savedArticleIds]);
-
-  // Persist article font size preference
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(ARTICLE_FONT_SIZE_STORAGE_KEY, articleFontSize);
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [articleFontSize]);
-
-  // Persist article reactions
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        ARTICLE_REACTIONS_STORAGE_KEY,
-        JSON.stringify(articleReactions)
-      );
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [articleReactions]);
-
-  // Persist custom shelves
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(SHELVES_STORAGE_KEY, JSON.stringify(shelves));
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [shelves]);
-
-  // Persist registered local accounts (keeps pre-seeded demo account synced)
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        ACCOUNTS_STORAGE_KEY,
-        JSON.stringify(accounts)
-      );
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [accounts]);
-
-  // Persist active signed-in session (never wipes guest Saved/History/Shelves on sign out)
-  useEffect(() => {
-    try {
-      if (currentUser) {
-        window.localStorage.setItem(
-          AUTH_USER_STORAGE_KEY,
-          JSON.stringify(currentUser)
-        );
-      } else {
-        window.localStorage.removeItem(AUTH_USER_STORAGE_KEY);
-      }
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [currentUser]);
-
-  // Persist notifications bell indicator cleared flag, read IDs, and cleared-all flag
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        NOTIFICATIONS_BELL_CLEARED_KEY,
-        bellUnreadCleared ? 'true' : 'false'
-      );
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [bellUnreadCleared]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        NOTIFICATION_READ_IDS_KEY,
-        JSON.stringify(readNotificationIds)
-      );
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [readNotificationIds]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        NOTIFICATIONS_CLEARED_ALL_KEY,
-        notificationsClearedAll ? 'true' : 'false'
-      );
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [notificationsClearedAll]);
-
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current);
-      }
     };
   }, []);
 
@@ -1108,91 +526,424 @@ export function KomaProvider({ children }: { children: ReactNode }) {
     }, durationMs);
   }, []);
 
-  const toggleTheme = useCallback(() => {
-    setSettings((prev) => ({
-      ...prev,
-      theme: prev.theme === 'dark' ? 'light' : 'dark',
-    }));
+  const hydrateCloudState = useCallback(async () => {
+    setIsHydrating(true);
+    try {
+      const [
+        controlsRes,
+        homeRes,
+        exploreRes,
+        updatesRes,
+        notifRes,
+        footerRes,
+        presetsRes,
+        snapshotRes,
+      ] = await Promise.allSettled([
+        komaApi.getSiteControls(),
+        komaApi.getHomeFeed(),
+        komaApi.getExploreCatalog(),
+        komaApi.getUpdates(),
+        komaApi.getNotifications(),
+        komaApi.getFooterData(),
+        komaApi.getPresets(),
+        komaApi.getLibrarySnapshot(),
+      ]);
+
+      if (controlsRes.status === 'fulfilled') {
+        setSiteControls(controlsRes.value);
+      }
+      if (homeRes.status === 'fulfilled') {
+        setHeroSlides(homeRes.value.heroSlides);
+        setRecommendedItems(homeRes.value.recommendedItems);
+        setInitialTrendingItems(homeRes.value.initialTrendingItems);
+        setContinueReadingSeed(homeRes.value.continueReadingSeed);
+        setHasMoreTrending(homeRes.value.hasMoreTrending);
+      }
+      if (exploreRes.status === 'fulfilled') {
+        setCatalog(exploreRes.value.catalog);
+        setExploreShelves(exploreRes.value.exploreShelves);
+        setQuickSearchChips(exploreRes.value.quickSearchChips);
+      }
+      if (updatesRes.status === 'fulfilled') {
+        setNewsUpdates(updatesRes.value);
+      }
+      if (notifRes.status === 'fulfilled') {
+        setAllNotifications(notifRes.value);
+      }
+      if (footerRes.status === 'fulfilled') {
+        setFooterData(footerRes.value);
+      }
+      if (presetsRes.status === 'fulfilled') {
+        setPresets(presetsRes.value);
+      }
+      if (snapshotRes.status === 'fulfilled') {
+        const snap = snapshotRes.value;
+        setCurrentUser(snap.user);
+        setSettings({
+          ...snap.settings,
+          theme: snap.user?.theme ?? snap.settings.theme ?? snap.theme,
+        });
+        setPinnedFavoritesState(snap.pinnedFavorites);
+        setFavoriteMangaIds(snap.favoriteMangaIds);
+        setEngagement(snap.engagement);
+        setSavedEntries(snap.savedEntries);
+        setReadingHistory(snap.readingHistory);
+        setShelves(snap.shelves);
+        setReadingProgress(snap.readingProgress);
+        setReaderSettings(snap.readerSettings);
+        setChapterRatings(snap.chapterRatings);
+        setUserReviews(snap.userReviews);
+        setHelpfulReviewIds(snap.helpfulReviewIds);
+        setSavedArticleIds(snap.savedArticleIds);
+        setArticleReactions(snap.articleReactions);
+        setBellUnreadCleared(snap.notificationsBellCleared);
+        setNotificationsClearedAll(snap.notificationsClearedAll);
+        setReadNotificationIds(snap.readNotificationIds);
+      }
+    } finally {
+      setIsHydrating(false);
+    }
   }, []);
 
-  const updateSettings = useCallback((patch: Partial<KomaSettings>) => {
-    setSettings((prev) => ({ ...prev, ...patch }));
-    if (patch.defaultReadingMode) {
-      const nextMode = patch.defaultReadingMode === 'paged' ? 'rtl' : 'vertical';
-      setReaderSettings((prev) =>
-        prev.mode === nextMode ? prev : { ...prev, mode: nextMode }
-      );
+  useEffect(() => {
+    void hydrateCloudState();
+  }, [hydrateCloudState]);
+
+  const refreshSiteControls = useCallback(async () => {
+    try {
+      const next = await komaApi.getSiteControls();
+      setSiteControls(next);
+    } catch {
+      showToast('Unable to check service status right now', {
+        variant: 'warning',
+      });
     }
-    if (patch.autoHideDock === false) {
+  }, [showToast]);
+
+  const catalogMap = useMemo(
+    () => new Map(catalog.map((item) => [item.id, item])),
+    [catalog]
+  );
+
+  const currentEntry = navStack[navStack.length - 1] ?? { type: 'home', scrollY: 0 };
+  const activePage: AppPage = currentEntry.type;
+  const activeMangaId =
+    currentEntry.type === 'detail' || currentEntry.type === 'reader'
+      ? currentEntry.mangaId
+      : null;
+  const activeArticleId =
+    currentEntry.type === 'article' ? currentEntry.articleId : null;
+  const activeArticle = useMemo(() => {
+    if (!activeArticleId) return null;
+    return newsUpdates.find((item) => item.id === activeArticleId && item.article) ?? null;
+  }, [activeArticleId, newsUpdates]);
+  const activeShelfId = currentEntry.type === 'shelf' ? currentEntry.shelfId : null;
+  const activeShelf = useMemo(
+    () => (activeShelfId ? shelves.find((s) => s.id === activeShelfId) ?? null : null),
+    [activeShelfId, shelves]
+  );
+  const activeAuthMode: AuthMode =
+    currentEntry.type === 'auth' ? currentEntry.mode : 'signin';
+  const activeLegalPage = useMemo<ActiveLegalPageState | null>(() => {
+    if (currentEntry.type !== 'legal') {
+      return null;
+    }
+    return {
+      pageId: currentEntry.pageId,
+      scrollToFaq: currentEntry.scrollToFaq,
+      initialIssueType: currentEntry.initialIssueType,
+      initialTarget: currentEntry.initialTarget,
+    };
+  }, [currentEntry]);
+
+  const canGoBack = navStack.length > 1;
+  const isFullScreenRoute =
+    activePage === 'detail' ||
+    activePage === 'reader' ||
+    activePage === 'article' ||
+    activePage === 'shelf' ||
+    activePage === 'auth' ||
+    activePage === 'legal' ||
+    activePage === 'notifications' ||
+    activePage === 'download-app' ||
+    activePage === 'not-found';
+  const dockResetKey = `${activePage}-${navStack.length}-${activeMangaId ?? ''}-${activeArticleId ?? ''}-${activeShelfId ?? ''}-${activeLegalPage?.pageId ?? ''}`;
+  const { isVisible: isDockVisible, resetVisibility: resetDockVisibility } =
+    useAutoHideOnScroll({
+      enabled: !isFullScreenRoute && settings.autoHideDock,
+      frozen: overlayCount > 0,
+      resetKey: dockResetKey,
+    });
+
+  useEffect(() => {
+    if (!settings.autoHideDock) {
       resetDockVisibility();
     }
-  }, [resetDockVisibility]);
+  }, [settings.autoHideDock, resetDockVisibility]);
 
-  const setPinnedFavorites = useCallback((ids: string[]) => {
-    const seen = new Set<string>();
-    const clean: string[] = [];
-    for (const id of ids) {
-      if (!id || seen.has(id)) continue;
-      seen.add(id);
-      clean.push(id);
-      if (clean.length >= 3) break;
+  const activeDetail = useMemo(() => {
+    if (!activeMangaId) return null;
+    return resolveDetailById(
+      activeMangaId,
+      catalogMap,
+      fallbackCards[activeMangaId] ?? null,
+      catalog,
+      { heroSlides, continueReadingItems: continueReadingSeed }
+    );
+  }, [activeMangaId, catalogMap, fallbackCards, catalog, heroSlides, continueReadingSeed]);
+
+  const activeReader = useMemo<ActiveReaderState | null>(() => {
+    if (currentEntry.type !== 'reader' || !activeDetail) {
+      return null;
     }
-    setPinnedFavoritesState(clean);
+    const found =
+      activeDetail.chapters.find((c) => c.number === currentEntry.chapterNumber) ??
+      activeDetail.chapters[activeDetail.chapters.length - 1];
+    if (!found) return null;
+    return {
+      detail: activeDetail,
+      chapter: found,
+      initialPage: currentEntry.initialPage,
+    };
+  }, [currentEntry, activeDetail]);
+
+  const syncedContinueReading = useMemo(
+    () =>
+      buildSyncedContinueReading(
+        continueReadingSeed,
+        readingProgress,
+        catalogMap,
+        fallbackCards,
+        undefined,
+        heroSlides
+      ),
+    [continueReadingSeed, readingProgress, catalogMap, fallbackCards, heroSlides]
+  );
+
+  // Restore scroll position cleanly after navigation stack changes mount target view
+  useEffect(() => {
+    if (pendingRestoreScrollRef.current === null) return;
+    const targetY = pendingRestoreScrollRef.current;
+    pendingRestoreScrollRef.current = null;
+    window.requestAnimationFrame(() => {
+      window.scrollTo({ top: targetY, behavior: 'auto' });
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ top: targetY, behavior: 'auto' });
+      });
+    });
+  }, [navStack]);
+
+  // Sync DOM theme attributes cleanly (zero storage reads/writes)
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    const metaTheme = document.getElementById('meta-theme-color');
+    if (metaTheme) {
+      metaTheme.setAttribute(
+        'content',
+        theme === 'light' ? '#F7F4EF' : '#0E0E0D'
+      );
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute(
+      'data-reduced-motion',
+      settings.reducedMotion ? 'true' : 'false'
+    );
+  }, [settings.reducedMotion]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
   }, []);
+
+  const syncSafe = useCallback(
+    (promise: Promise<unknown>, errorMessage?: string) => {
+      void promise.catch(() => {
+        if (errorMessage) {
+          showToast(errorMessage, { variant: 'warning' });
+        }
+      });
+    },
+    [showToast]
+  );
+
+  const toggleTheme = useCallback(() => {
+    const nextTheme: ThemeMode = settings.theme === 'dark' ? 'light' : 'dark';
+    const nextSettings: KomaSettings = { ...settings, theme: nextTheme };
+    setSettings(nextSettings);
+    if (currentUser) {
+      setCurrentUser((prev) => (prev ? { ...prev, theme: nextTheme } : prev));
+      syncSafe(komaApi.updateProfile({ theme: nextTheme }));
+    }
+    if (currentUser || komaApi.isDemoMode()) {
+      syncSafe(komaApi.updateSettings(nextSettings));
+    }
+  }, [settings, currentUser, syncSafe]);
+
+  const updateSettings = useCallback(
+    (patch: Partial<KomaSettings>) => {
+      const nextSettings: KomaSettings = { ...settings, ...patch };
+      setSettings(nextSettings);
+      if (patch.theme && currentUser) {
+        setCurrentUser((prev) => (prev ? { ...prev, theme: patch.theme } : prev));
+        syncSafe(komaApi.updateProfile({ theme: patch.theme }));
+      }
+      if (patch.defaultReadingMode) {
+        const nextMode: ReaderSettings['mode'] =
+          patch.defaultReadingMode === 'paged' ? 'rtl' : 'vertical';
+        setReaderSettings((prev) => {
+          if (prev.mode === nextMode) return prev;
+          const updated: ReaderSettings = { ...prev, mode: nextMode };
+          syncSafe(komaApi.setReaderSettings(updated));
+          return updated;
+        });
+      }
+      if (patch.autoHideDock === false) {
+        resetDockVisibility();
+      }
+      if (currentUser || komaApi.isDemoMode()) {
+        syncSafe(komaApi.updateSettings(nextSettings));
+      }
+    },
+    [settings, currentUser, resetDockVisibility, syncSafe]
+  );
+
+  const setPinnedFavorites = useCallback(
+    (ids: string[]) => {
+      const seen = new Set<string>();
+      const clean: string[] = [];
+      for (const id of ids) {
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        clean.push(id);
+        if (clean.length >= 3) break;
+      }
+      setPinnedFavoritesState(clean);
+      syncSafe(komaApi.setPinnedFavorites(clean));
+    },
+    [syncSafe]
+  );
 
   const toggleFavoriteManga = useCallback(
     (mangaId: string): boolean => {
       const willAdd = !favoriteMangaIds.includes(mangaId);
-      setFavoriteMangaIds((prev) => toggleFavoriteMangaId(prev, mangaId).next);
+      setFavoriteMangaIds((prev) => {
+        const next = toggleFavoriteMangaId(prev, mangaId).next;
+        syncSafe(komaApi.setFavoriteMangaIds(next));
+        return next;
+      });
       return willAdd;
     },
-    [favoriteMangaIds]
+    [favoriteMangaIds, syncSafe]
   );
 
-  const removeFavoriteManga = useCallback((mangaId: string) => {
-    setFavoriteMangaIds((prev) => removeFavoriteMangaId(prev, mangaId));
-  }, []);
+  const removeFavoriteManga = useCallback(
+    (mangaId: string) => {
+      setFavoriteMangaIds((prev) => {
+        const next = removeFavoriteMangaId(prev, mangaId);
+        syncSafe(komaApi.setFavoriteMangaIds(next));
+        return next;
+      });
+    },
+    [syncSafe]
+  );
 
-  const restoreFavoriteManga = useCallback((mangaId: string, originalIndex = 0) => {
-    setFavoriteMangaIds((prev) => restoreFavoriteMangaId(prev, mangaId, originalIndex));
-  }, []);
+  const restoreFavoriteManga = useCallback(
+    (mangaId: string, originalIndex = 0) => {
+      setFavoriteMangaIds((prev) => {
+        const next = restoreFavoriteMangaId(prev, mangaId, originalIndex);
+        syncSafe(komaApi.setFavoriteMangaIds(next));
+        return next;
+      });
+    },
+    [syncSafe]
+  );
 
-  const trackMangaVisit = useCallback((mangaId: string) => {
-    setEngagement((prev) => recordEntityVisit(prev, 'manga', mangaId));
-  }, []);
+  const trackMangaVisit = useCallback(
+    (mangaId: string) => {
+      setEngagement((prev) => {
+        const next = recordEntityVisit(prev, 'manga', mangaId);
+        syncSafe(komaApi.setEngagement(next));
+        return next;
+      });
+    },
+    [syncSafe]
+  );
 
-  const trackMangaTime = useCallback((mangaId: string, deltaSec: number) => {
-    setEngagement((prev) => recordEntityTime(prev, 'manga', mangaId, deltaSec));
-  }, []);
+  const trackMangaTime = useCallback(
+    (mangaId: string, deltaSec: number) => {
+      setEngagement((prev) => {
+        const next = recordEntityTime(prev, 'manga', mangaId, deltaSec);
+        syncSafe(komaApi.setEngagement(next));
+        return next;
+      });
+    },
+    [syncSafe]
+  );
 
-  const trackShelfVisit = useCallback((shelfId: string) => {
-    setEngagement((prev) => recordEntityVisit(prev, 'shelves', shelfId));
-  }, []);
+  const trackShelfVisit = useCallback(
+    (shelfId: string) => {
+      setEngagement((prev) => {
+        const next = recordEntityVisit(prev, 'shelves', shelfId);
+        syncSafe(komaApi.setEngagement(next));
+        return next;
+      });
+    },
+    [syncSafe]
+  );
 
-  const trackShelfTime = useCallback((shelfId: string, deltaSec: number) => {
-    setEngagement((prev) => recordEntityTime(prev, 'shelves', shelfId, deltaSec));
-  }, []);
+  const trackShelfTime = useCallback(
+    (shelfId: string, deltaSec: number) => {
+      setEngagement((prev) => {
+        const next = recordEntityTime(prev, 'shelves', shelfId, deltaSec);
+        syncSafe(komaApi.setEngagement(next));
+        return next;
+      });
+    },
+    [syncSafe]
+  );
 
-  const toggleSave = useCallback((id: string) => {
-    setSavedEntries((prev) => toggleSavedBookmarkEntry(prev, id));
-  }, []);
+  const toggleSave = useCallback(
+    (id: string) => {
+      setSavedEntries((prev) => {
+        const next = toggleSavedBookmarkEntry(prev, id);
+        syncSafe(komaApi.setSavedEntries(next));
+        return next;
+      });
+    },
+    [syncSafe]
+  );
 
-  const removeSavedBookmark = useCallback((id: string) => {
-    setSavedEntries((prev) => removeSavedBookmarkEntry(prev, id));
-  }, []);
+  const removeSavedBookmark = useCallback(
+    (id: string) => {
+      setSavedEntries((prev) => {
+        const next = removeSavedBookmarkEntry(prev, id);
+        syncSafe(komaApi.setSavedEntries(next));
+        return next;
+      });
+    },
+    [syncSafe]
+  );
 
-  const restoreSavedBookmark = useCallback((entry: SavedBookmarkEntry) => {
-    setSavedEntries((prev) => restoreSavedBookmarkEntry(prev, entry));
-  }, []);
+  const restoreSavedBookmark = useCallback(
+    (entry: SavedBookmarkEntry) => {
+      setSavedEntries((prev) => {
+        const next = restoreSavedBookmarkEntry(prev, entry);
+        syncSafe(komaApi.setSavedEntries(next));
+        return next;
+      });
+    },
+    [syncSafe]
+  );
 
   const clearReadingHistory = useCallback(() => {
-    try {
-      window.localStorage.setItem(HISTORY_CLEARED_STORAGE_KEY, 'true');
-    } catch {
-      // Ignore storage write errors
-    }
     setReadingHistory([]);
-  }, []);
+    syncSafe(komaApi.setReadingHistory([]));
+  }, [syncSafe]);
 
   const navigateTo = useCallback(
     (
@@ -1205,6 +956,7 @@ export function KomaProvider({ children }: { children: ReactNode }) {
         | 'auth'
         | 'legal'
         | 'notifications'
+        | 'download-app'
         | 'not-found'
       >,
       options?: NavigateOptions
@@ -1225,7 +977,6 @@ export function KomaProvider({ children }: { children: ReactNode }) {
           window.scrollTo({ top: 0, behavior: 'smooth' });
           return prev;
         }
-        // Reset stack cleanly to root tab navigation when hopping Home <-> Explore <-> Updates
         if (page === 'home') {
           pendingRestoreScrollRef.current = 0;
           return [{ type: 'home', scrollY: 0 }];
@@ -1280,6 +1031,7 @@ export function KomaProvider({ children }: { children: ReactNode }) {
       options?: {
         scrollToFaq?: boolean;
         initialIssueType?: IssueReportCategory;
+        initialTarget?: string;
         replace?: boolean;
       }
     ) => {
@@ -1290,6 +1042,7 @@ export function KomaProvider({ children }: { children: ReactNode }) {
         pageId,
         scrollToFaq: options?.scrollToFaq,
         initialIssueType: options?.initialIssueType,
+        initialTarget: options?.initialTarget,
         scrollY: 0,
       };
       setNavStack((prev) => {
@@ -1304,77 +1057,125 @@ export function KomaProvider({ children }: { children: ReactNode }) {
     []
   );
 
-  const createNewShelf = useCallback((input: CreateShelfInput): Shelf => {
-    const { next, created } = createShelf(shelves, input);
-    setShelves(next);
-    return created;
-  }, [shelves]);
+  const createNewShelf = useCallback(
+    (input: CreateShelfInput): Shelf => {
+      const { next, created } = createShelf(shelves, input);
+      setShelves(next);
+      syncSafe(komaApi.setShelves(next));
+      return created;
+    },
+    [shelves, syncSafe]
+  );
 
-  const editShelf = useCallback((shelfId: string, patch: UpdateShelfPatch) => {
-    setShelves((prev) => updateShelf(prev, shelfId, patch));
-  }, []);
+  const editShelf = useCallback(
+    (shelfId: string, patch: UpdateShelfPatch) => {
+      setShelves((prev) => {
+        const next = updateShelf(prev, shelfId, patch);
+        syncSafe(komaApi.setShelves(next));
+        return next;
+      });
+    },
+    [syncSafe]
+  );
 
-  const removeShelf = useCallback((shelfId: string) => {
-    setShelves((prev) => deleteShelf(prev, shelfId));
-    setAddingToShelfId((curr) => (curr === shelfId ? null : curr));
-  }, []);
+  const removeShelf = useCallback(
+    (shelfId: string) => {
+      setShelves((prev) => {
+        const next = deleteShelf(prev, shelfId);
+        syncSafe(komaApi.setShelves(next));
+        return next;
+      });
+      setAddingToShelfId((curr) => (curr === shelfId ? null : curr));
+    },
+    [syncSafe]
+  );
 
   const toggleShelfFavoriteById = useCallback(
     (shelfId: string): boolean => {
       const target = shelves.find((s) => s.id === shelfId);
       const nextFav = target ? !Boolean(target.isFavorite) : false;
-      setShelves((prev) => toggleShelfFavorite(prev, shelfId).next);
+      setShelves((prev) => {
+        const next = toggleShelfFavorite(prev, shelfId).next;
+        syncSafe(komaApi.setShelves(next));
+        return next;
+      });
       return nextFav;
     },
-    [shelves]
+    [shelves, syncSafe]
   );
 
-  const addMangaToShelfById = useCallback((shelfId: string, mangaId: string) => {
-    setShelves((prev) => addMangaToShelf(prev, shelfId, mangaId));
-  }, []);
+  const addMangaToShelfById = useCallback(
+    (shelfId: string, mangaId: string) => {
+      setShelves((prev) => {
+        const next = addMangaToShelf(prev, shelfId, mangaId);
+        syncSafe(komaApi.setShelves(next));
+        return next;
+      });
+    },
+    [syncSafe]
+  );
 
   const removeMangaFromShelfById = useCallback(
     (shelfId: string, mangaId: string) => {
       const updated = removeMangaFromShelf(shelves, shelfId, mangaId);
       setShelves(updated.next);
+      syncSafe(komaApi.setShelves(updated.next));
       return {
         removedIndex: updated.removedIndex,
         prevUpdatedAt: updated.prevUpdatedAt,
       };
     },
-    [shelves]
+    [shelves, syncSafe]
   );
 
   const restoreMangaToShelfById = useCallback(
-    (shelfId: string, mangaId: string, originalIndex: number, prevUpdatedAt?: number) => {
-      setShelves((prev) =>
-        restoreMangaToShelf(prev, shelfId, mangaId, originalIndex, prevUpdatedAt)
-      );
+    (
+      shelfId: string,
+      mangaId: string,
+      originalIndex: number,
+      prevUpdatedAt?: number
+    ) => {
+      setShelves((prev) => {
+        const next = restoreMangaToShelf(
+          prev,
+          shelfId,
+          mangaId,
+          originalIndex,
+          prevUpdatedAt
+        );
+        syncSafe(komaApi.setShelves(next));
+        return next;
+      });
     },
-    []
+    [syncSafe]
   );
 
   const toggleMangaInShelfById = useCallback(
     (shelfId: string, mangaId: string): boolean => {
       const target = shelves.find((s) => s.id === shelfId);
       const willAdd = target ? !target.mangaIds.includes(mangaId) : false;
-      setShelves((prev) => toggleMangaInShelf(prev, shelfId, mangaId).next);
+      setShelves((prev) => {
+        const next = toggleMangaInShelf(prev, shelfId, mangaId).next;
+        syncSafe(komaApi.setShelves(next));
+        return next;
+      });
       return willAdd;
     },
-    [shelves]
+    [shelves, syncSafe]
   );
 
   const applyMangaShelves = useCallback(
     (mangaId: string, targetShelfIds: string[]) => {
       const res = setMangaShelves(shelves, mangaId, targetShelfIds);
       setShelves(res.next);
+      syncSafe(komaApi.setShelves(res.next));
       return {
         addedCount: res.addedCount,
         removedCount: res.removedCount,
         addedShelfNames: res.addedShelfNames,
       };
     },
-    [shelves]
+    [shelves, syncSafe]
   );
 
   const startAddToShelfFlow = useCallback(
@@ -1433,6 +1234,19 @@ export function KomaProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const openAuth = useCallback((mode: AuthMode = 'signin') => {
+    const currentY = window.scrollY;
+    pendingRestoreScrollRef.current = 0;
+    setNavStack((prev) => {
+      const top = prev[prev.length - 1];
+      if (top && top.type === 'auth') {
+        if (top.mode === mode) return prev;
+        return [...prev.slice(0, -1), { type: 'auth', mode, scrollY: 0 }];
+      }
+      return pushNavEntry(prev, { type: 'auth', mode, scrollY: 0 }, currentY);
+    });
+  }, []);
+
   const openReader = useCallback(
     (
       mangaId: string,
@@ -1440,6 +1254,12 @@ export function KomaProvider({ children }: { children: ReactNode }) {
       initialPage = 1,
       fallbackCard?: MangaCardItem
     ) => {
+      if (!siteControls.allowGuestReading && !currentUser) {
+        showToast('Sign in to read chapters on Koma.', { variant: 'warning' });
+        openAuth('signin');
+        return;
+      }
+
       if (fallbackCard) {
         setFallbackCards((prev) =>
           prev[mangaId] ? prev : { ...prev, [mangaId]: fallbackCard }
@@ -1459,26 +1279,30 @@ export function KomaProvider({ children }: { children: ReactNode }) {
       const chapterTitle = chapterObj?.title?.trim() || `Chapter ${chapterNumber}`;
       const now = Date.now();
 
-      try {
-        window.localStorage.setItem(HISTORY_CLEARED_STORAGE_KEY, 'false');
-      } catch {
-        // Ignore storage write errors
-      }
-
-      // Immediately sync readingProgress + readingHistory (Currently Reading on Profile)
-      setReadingProgress((prev) =>
-        upsertReadingProgress(prev, mangaId, chapterNumber, safeInitialPage, totalPages, false)
-      );
-      setReadingHistory((prev) =>
-        upsertReadingHistoryEntry(prev, {
+      setReadingProgress((prev) => {
+        const next = upsertReadingProgress(
+          prev,
+          mangaId,
+          chapterNumber,
+          safeInitialPage,
+          totalPages,
+          false
+        );
+        syncSafe(komaApi.setReadingProgress(next));
+        return next;
+      });
+      setReadingHistory((prev) => {
+        const next = upsertReadingHistoryEntry(prev, {
           mangaId,
           chapterNumber,
           chapterTitle,
           page: safeInitialPage,
           totalPages,
           readAt: now,
-        })
-      );
+        });
+        syncSafe(komaApi.setReadingHistory(next));
+        return next;
+      });
 
       const currentY = window.scrollY;
       pendingRestoreScrollRef.current = 0;
@@ -1491,28 +1315,25 @@ export function KomaProvider({ children }: { children: ReactNode }) {
       };
       setNavStack((prev) => {
         const top = prev[prev.length - 1];
-        // Replace top reader entry when switching chapters so Back always returns to Detail Page
         if (top && top.type === 'reader') {
           return [...prev.slice(0, -1), nextEntry];
         }
         return pushNavEntry(prev, nextEntry, currentY);
       });
     },
-    [catalogMap, fallbackCards, catalog, heroSlides, continueReadingSeed]
+    [
+      siteControls.allowGuestReading,
+      currentUser,
+      showToast,
+      openAuth,
+      catalogMap,
+      fallbackCards,
+      catalog,
+      heroSlides,
+      continueReadingSeed,
+      syncSafe,
+    ]
   );
-
-  const openAuth = useCallback((mode: AuthMode = 'signin') => {
-    const currentY = window.scrollY;
-    pendingRestoreScrollRef.current = 0;
-    setNavStack((prev) => {
-      const top = prev[prev.length - 1];
-      if (top && top.type === 'auth') {
-        if (top.mode === mode) return prev;
-        return [...prev.slice(0, -1), { type: 'auth', mode, scrollY: 0 }];
-      }
-      return pushNavEntry(prev, { type: 'auth', mode, scrollY: 0 }, currentY);
-    });
-  }, []);
 
   const exitAuth = useCallback(() => {
     setNavStack((prev) => {
@@ -1531,61 +1352,138 @@ export function KomaProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signUp = useCallback(
-    (input: { name: string; email: string; password: string }): AuthOperationResult => {
-      const result = registerAccount(accounts, input);
-      if (result.ok) {
-        setAccounts(result.nextAccounts);
-        setCurrentUser(result.user);
+    async (input: {
+      name: string;
+      email: string;
+      password: string;
+    }): Promise<AuthOperationResult> => {
+      if (!siteControls.allowSignUps) {
+        return {
+          ok: false,
+          field: 'general',
+          error: 'New sign ups are temporarily paused.',
+        };
       }
-      return result;
+      try {
+        const result = await komaApi.signUp({ ...input, theme: settings.theme });
+        if (result.ok) {
+          setCurrentUser(result.user);
+        }
+        return result;
+      } catch (err) {
+        return {
+          ok: false,
+          field: 'general',
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Unable to create account right now.',
+        };
+      }
     },
-    [accounts]
+    [siteControls.allowSignUps, settings.theme]
   );
 
   const signIn = useCallback(
-    (input: { email: string; password: string }): AuthOperationResult => {
-      const result = authenticateAccount(accounts, input);
-      if (result.ok) {
-        setAccounts(result.nextAccounts);
-        setCurrentUser(result.user);
+    async (input: {
+      email: string;
+      password: string;
+    }): Promise<AuthOperationResult> => {
+      try {
+        const result = await komaApi.signIn(input);
+        if (result.ok) {
+          setCurrentUser(result.user);
+          if (result.user.theme) {
+            setSettings((prev) => ({ ...prev, theme: result.user.theme! }));
+          }
+        }
+        return result;
+      } catch (err) {
+        return {
+          ok: false,
+          field: 'general',
+          error:
+            err instanceof Error ? err.message : 'Unable to sign in right now.',
+        };
       }
-      return result;
     },
-    [accounts]
+    []
   );
 
   const signInWithGoogle = useCallback(
-    (input: { name?: string; email: string }): AuthOperationResult => {
-      const result = signInWithGoogleAccount(accounts, input);
-      if (result.ok) {
-        setAccounts(result.nextAccounts);
-        setCurrentUser(result.user);
+    async (input: {
+      name?: string;
+      email: string;
+    }): Promise<AuthOperationResult> => {
+      try {
+        const result = await komaApi.signInWithGoogle({
+          ...input,
+          theme: settings.theme,
+        });
+        if (result.ok) {
+          setCurrentUser(result.user);
+          if (result.user.theme) {
+            setSettings((prev) => ({ ...prev, theme: result.user.theme! }));
+          }
+        }
+        return result;
+      } catch (err) {
+        return {
+          ok: false,
+          field: 'general',
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Unable to connect Google account right now.',
+        };
       }
-      return result;
     },
-    [accounts]
+    [settings.theme]
   );
 
-  const signOut = useCallback(() => {
+  const signOut = useCallback(async () => {
     setCurrentUser(null);
+    try {
+      await komaApi.signOut();
+    } catch {
+      // Session cleared locally in memory even if remote signout call fails
+    }
   }, []);
 
   const updateProfile = useCallback(
-    (
+    async (
       patch: UpdateProfilePatch
-    ): { ok: true } | { ok: false; field: 'name' | 'username'; error: string } => {
+    ): Promise<
+      | { ok: true }
+      | { ok: false; field: 'name' | 'username' | 'general'; error: string }
+    > => {
       if (!currentUser) {
-        return { ok: false, field: 'name', error: 'Sign in to edit your profile.' };
+        return {
+          ok: false,
+          field: 'general',
+          error: 'Sign in to edit your profile.',
+        };
       }
-      const result = updateUserAccount(accounts, currentUser, patch);
-      if (!result.ok) {
-        return result;
+      try {
+        const result = await komaApi.updateProfile(patch);
+        if (!result.ok) {
+          return result;
+        }
+        setCurrentUser(result.user);
+        if (patch.theme) {
+          setSettings((prev) => ({ ...prev, theme: patch.theme! }));
+        }
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          field: 'general',
+          error:
+            err instanceof Error ? err.message : 'Unable to save profile changes.',
+        };
       }
-      setAccounts(result.nextAccounts);
-      setCurrentUser(result.user);
-      return { ok: true };
     },
-    [accounts, currentUser]
+    [currentUser]
   );
 
   const exportLibraryBackup = useCallback(() => {
@@ -1621,36 +1519,68 @@ export function KomaProvider({ children }: { children: ReactNode }) {
   ]);
 
   const importLibraryBackup = useCallback(
-    (rawJson: string): { ok: true } | { ok: false; error: string } => {
+    async (
+      rawJson: string
+    ): Promise<{ ok: true } | { ok: false; error: string }> => {
       const parsed = parseBackupPayload(rawJson);
       if (!parsed.ok) {
         return parsed;
       }
       const { payload } = parsed;
-      setSavedEntries(payload.saved);
-      setShelves(payload.shelves);
-      setReadingHistory(payload.history);
       try {
-        window.localStorage.setItem(
-          HISTORY_CLEARED_STORAGE_KEY,
-          payload.history.length === 0 ? 'true' : 'false'
+        await komaApi.importBackup(payload);
+        setSavedEntries(payload.saved);
+        setShelves(payload.shelves);
+        setReadingHistory(payload.history);
+        setPinnedFavoritesState(payload.pinnedFavorites.slice(0, 3));
+        if (payload.favoritesManga !== undefined) {
+          setFavoriteMangaIds(payload.favoritesManga);
+        }
+        if (payload.engagement !== undefined) {
+          setEngagement(payload.engagement);
+        }
+        setSettings(payload.settings);
+        setReaderSettings((prev) => ({
+          ...prev,
+          mode: payload.settings.defaultReadingMode === 'paged' ? 'rtl' : 'vertical',
+        }));
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Unable to sync imported backup right now.',
+        };
+      }
+    },
+    []
+  );
+
+  const loadMoreTrendingBatch = useCallback(
+    async (batchIndex: number): Promise<MangaCardItem[]> => {
+      try {
+        const items = await komaApi.loadMoreTrending(batchIndex);
+        return items;
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : 'Could not load more series',
+          { variant: 'error' }
         );
-      } catch {
-        // Ignore storage write errors
+        return [];
       }
-      setPinnedFavoritesState(payload.pinnedFavorites.slice(0, 3));
-      if (payload.favoritesManga !== undefined) {
-        setFavoriteMangaIds(payload.favoritesManga);
-      }
-      if (payload.engagement !== undefined) {
-        setEngagement(payload.engagement);
-      }
-      setSettings(payload.settings);
-      setReaderSettings((prev) => ({
-        ...prev,
-        mode: payload.settings.defaultReadingMode === 'paged' ? 'rtl' : 'vertical',
-      }));
-      return { ok: true };
+    },
+    [showToast]
+  );
+
+  const getCmsPage = useCallback((pageId: LegalSupportPageId) => {
+    return komaApi.getCmsPage(pageId);
+  }, []);
+
+  const submitStructuredReport = useCallback(
+    (input: StructuredSubmissionInput) => {
+      return komaApi.submitReport(input);
     },
     []
   );
@@ -1676,22 +1606,18 @@ export function KomaProvider({ children }: { children: ReactNode }) {
     const next = rawRetryConnection();
     if (next) {
       showToast('Connection restored', { variant: 'success' });
+      void hydrateCloudState();
     } else {
-      showToast('Still offline — cached titles stay available', {
+      showToast('Still offline — reconnect to continue', {
         variant: 'warning',
       });
     }
     return next;
-  }, [rawRetryConnection, showToast]);
+  }, [rawRetryConnection, showToast, hydrateCloudState]);
 
   const openNotifications = useCallback(() => {
-    // Clearing bell indicator dot persists immediately once Bell is opened
     setBellUnreadCleared(true);
-    try {
-      window.localStorage.setItem(NOTIFICATIONS_BELL_CLEARED_KEY, 'true');
-    } catch {
-      // Ignore storage write errors
-    }
+    syncSafe(komaApi.setNotificationState({ bellCleared: true }));
     const currentY = window.scrollY;
     pendingRestoreScrollRef.current = 0;
     setNavStack((prev) => {
@@ -1703,21 +1629,43 @@ export function KomaProvider({ children }: { children: ReactNode }) {
       return pushNavEntry(prev, { type: 'notifications', scrollY: 0 }, currentY);
     });
     window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [syncSafe]);
+
+  const openDownloadApp = useCallback(() => {
+    const currentY = window.scrollY;
+    pendingRestoreScrollRef.current = 0;
+    setNavStack((prev) => {
+      const top = prev[prev.length - 1];
+      if (top && top.type === 'download-app') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return prev;
+      }
+      return pushNavEntry(prev, { type: 'download-app', scrollY: 0 }, currentY);
+    });
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }, []);
 
   const markAllNotificationsAsRead = useCallback(() => {
     setBellUnreadCleared(true);
-    setReadNotificationIds(markAllNotificationsRead(initialNotifications));
-  }, [initialNotifications]);
+    const nextRead = markAllNotificationsRead(allNotifications);
+    setReadNotificationIds(nextRead);
+    syncSafe(
+      komaApi.setNotificationState({ bellCleared: true, readIds: nextRead })
+    );
+  }, [allNotifications, syncSafe]);
 
   const clearAllNotifications = useCallback(() => {
     setBellUnreadCleared(true);
     setNotificationsClearedAll(true);
-  }, []);
+    syncSafe(
+      komaApi.setNotificationState({ bellCleared: true, clearedAll: true })
+    );
+  }, [syncSafe]);
 
   const restoreNotifications = useCallback(() => {
     setNotificationsClearedAll(false);
-  }, []);
+    syncSafe(komaApi.setNotificationState({ clearedAll: false }));
+  }, [syncSafe]);
 
   const openExploreWithGenre = useCallback((genre: ExploreGenre) => {
     pendingRestoreScrollRef.current = 0;
@@ -1775,7 +1723,13 @@ export function KomaProvider({ children }: { children: ReactNode }) {
   const openNotificationItem = useCallback(
     (item: NotificationItem) => {
       setBellUnreadCleared(true);
-      setReadNotificationIds((prev) => markNotificationRead(prev, item.id));
+      setReadNotificationIds((prev) => {
+        const next = markNotificationRead(prev, item.id);
+        syncSafe(
+          komaApi.setNotificationState({ bellCleared: true, readIds: next })
+        );
+        return next;
+      });
       const { target } = item;
       if (target.kind === 'reader') {
         openReader(target.mangaId, target.chapterNumber, 1);
@@ -1790,6 +1744,7 @@ export function KomaProvider({ children }: { children: ReactNode }) {
       }
     },
     [
+      syncSafe,
       openReader,
       openMangaDetail,
       openArticle,
@@ -1803,10 +1758,12 @@ export function KomaProvider({ children }: { children: ReactNode }) {
       mangaId: string,
       payload: { rating: number; body: string; hasSpoiler: boolean; author?: string }
     ) => {
-      const trimmed = payload.body.trim();
-      if (!trimmed) {
+      if (!siteControls.allowPublicReviews) {
+        showToast('Public reviews are currently paused.', { variant: 'warning' });
         return;
       }
+      const trimmed = payload.body.trim();
+      if (!trimmed) return;
       const nextReview: MangaReview = {
         id: `user-${mangaId}-${Date.now()}`,
         mangaId,
@@ -1819,17 +1776,28 @@ export function KomaProvider({ children }: { children: ReactNode }) {
         hasSpoiler: payload.hasSpoiler,
         isUserReview: true,
       };
-      setUserReviews((prev) => ({
-        ...prev,
-        [mangaId]: [nextReview, ...(prev[mangaId] ?? [])],
-      }));
+      setUserReviews((prev) => {
+        const next = {
+          ...prev,
+          [mangaId]: [nextReview, ...(prev[mangaId] ?? [])],
+        };
+        syncSafe(komaApi.setUserReviews(next));
+        return next;
+      });
     },
-    []
+    [siteControls.allowPublicReviews, showToast, syncSafe]
   );
 
-  const toggleHelpfulReview = useCallback((reviewId: string) => {
-    setHelpfulReviewIds((prev) => toggleBookmarkId(prev, reviewId));
-  }, []);
+  const toggleHelpfulReview = useCallback(
+    (reviewId: string) => {
+      setHelpfulReviewIds((prev) => {
+        const next = toggleBookmarkId(prev, reviewId);
+        syncSafe(komaApi.setHelpfulReviewIds(next));
+        return next;
+      });
+    },
+    [syncSafe]
+  );
 
   const updateReadingProgress = useCallback(
     (
@@ -1852,7 +1820,7 @@ export function KomaProvider({ children }: { children: ReactNode }) {
         ) {
           return prev;
         }
-        return upsertReadingProgress(
+        const next = upsertReadingProgress(
           prev,
           mangaId,
           chapterNumber,
@@ -1860,6 +1828,8 @@ export function KomaProvider({ children }: { children: ReactNode }) {
           totalPages,
           forceMarkRead
         );
+        syncSafe(komaApi.setReadingProgress(next));
+        return next;
       });
 
       const resolvedTitle = chapterTitle?.trim() || `Chapter ${chapterNumber}`;
@@ -1875,7 +1845,7 @@ export function KomaProvider({ children }: { children: ReactNode }) {
         ) {
           return prev;
         }
-        return upsertReadingHistoryEntry(prev, {
+        const next = upsertReadingHistoryEntry(prev, {
           mangaId,
           chapterNumber,
           chapterTitle: resolvedTitle,
@@ -1883,46 +1853,90 @@ export function KomaProvider({ children }: { children: ReactNode }) {
           totalPages,
           readAt: Date.now(),
         });
+        syncSafe(komaApi.setReadingHistory(next));
+        return next;
       });
     },
-    []
+    [syncSafe]
   );
 
-  const updateReaderSettings = useCallback((partial: Partial<ReaderSettings>) => {
-    setReaderSettings((prev) => ({ ...prev, ...partial }));
-  }, []);
+  const updateReaderSettings = useCallback(
+    (partial: Partial<ReaderSettings>) => {
+      setReaderSettings((prev) => {
+        const next = { ...prev, ...partial };
+        syncSafe(komaApi.setReaderSettings(next));
+        return next;
+      });
+    },
+    [syncSafe]
+  );
 
   const rateChapter = useCallback(
     (mangaId: string, chapterNumber: number, stars: number) => {
       const safe = Math.max(1, Math.min(5, Math.round(stars)));
       const key = getChapterRatingKey(mangaId, chapterNumber);
-      setChapterRatings((prev) => ({ ...prev, [key]: safe }));
+      setChapterRatings((prev) => {
+        const next = { ...prev, [key]: safe };
+        syncSafe(komaApi.setChapterRatings(next));
+        return next;
+      });
     },
-    []
+    [syncSafe]
   );
 
-  const toggleSaveArticle = useCallback((articleId: string) => {
-    setSavedArticleIds((prev) => toggleBookmarkId(prev, articleId));
-  }, []);
+  const toggleSaveArticle = useCallback(
+    (articleId: string) => {
+      setSavedArticleIds((prev) => {
+        const next = toggleBookmarkId(prev, articleId);
+        syncSafe(komaApi.setSavedArticles(next));
+        return next;
+      });
+    },
+    [syncSafe]
+  );
 
   const toggleArticleFontSize = useCallback(() => {
-    setSettings((prev) => ({
-      ...prev,
-      articleFontSize: cycleArticleFontSize(prev.articleFontSize),
-    }));
-  }, []);
+    setSettings((prev) => {
+      const nextScale = cycleArticleFontSize(prev.articleFontSize);
+      const next = { ...prev, articleFontSize: nextScale };
+      syncSafe(komaApi.setArticleFontSize(nextScale));
+      if (currentUser || komaApi.isDemoMode()) {
+        syncSafe(komaApi.updateSettings(next));
+      }
+      return next;
+    });
+  }, [currentUser, syncSafe]);
 
   const toggleArticleReaction = useCallback(
     (articleId: string, kind: 'hype' | 'love') => {
-      setArticleReactions((prev) => toggleArticleReactionState(prev, articleId, kind));
+      setArticleReactions((prev) => {
+        const next = toggleArticleReactionState(prev, articleId, kind);
+        syncSafe(komaApi.setArticleReactions(next));
+        return next;
+      });
     },
-    []
+    [syncSafe]
   );
 
   const value = useMemo<KomaContextValue>(
     () => ({
+      isHydrating,
       theme,
       toggleTheme,
+      siteControls,
+      refreshSiteControls,
+      heroSlides,
+      recommendedItems,
+      initialTrendingItems,
+      hasMoreTrending,
+      loadMoreTrendingBatch,
+      exploreShelves,
+      quickSearchChips,
+      newsUpdates,
+      footerData,
+      presets,
+      getCmsPage,
+      submitStructuredReport,
       savedIds,
       savedEntries,
       toggleSave,
@@ -1965,6 +1979,7 @@ export function KomaProvider({ children }: { children: ReactNode }) {
       importLibraryBackup,
       canGoBack,
       navigateTo,
+      openDownloadApp,
       notifications,
       readNotificationIds,
       hasUnreadBellDot,
@@ -2031,8 +2046,23 @@ export function KomaProvider({ children }: { children: ReactNode }) {
       toggleArticleReaction,
     }),
     [
+      isHydrating,
       theme,
       toggleTheme,
+      siteControls,
+      refreshSiteControls,
+      heroSlides,
+      recommendedItems,
+      initialTrendingItems,
+      hasMoreTrending,
+      loadMoreTrendingBatch,
+      exploreShelves,
+      quickSearchChips,
+      newsUpdates,
+      footerData,
+      presets,
+      getCmsPage,
+      submitStructuredReport,
       savedIds,
       savedEntries,
       toggleSave,
@@ -2075,6 +2105,7 @@ export function KomaProvider({ children }: { children: ReactNode }) {
       importLibraryBackup,
       canGoBack,
       navigateTo,
+      openDownloadApp,
       notifications,
       readNotificationIds,
       hasUnreadBellDot,

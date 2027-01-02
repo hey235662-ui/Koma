@@ -118,7 +118,7 @@ test('filterUpdatesByCategory, hasRenderableCta, and getNextArticles behave clea
   assert.deepEqual(savedFiltered.map((i) => i.id), [articleItem.id]);
 });
 
-test('reading progress and localStorage parsers handle edge cases safely', () => {
+test('reading progress and updates parsers handle edge cases safely', () => {
   assert.equal(computeReadingProgress(0, 1000, 1000), 0);
   assert.equal(computeReadingProgress(-50, 2000, 800), 0);
   assert.equal(computeReadingProgress(600, 2000, 800), 0.5);

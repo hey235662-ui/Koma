@@ -1,7 +1,5 @@
-export const FAVORITES_MANGA_STORAGE_KEY = 'koma_favorites_manga';
-
 /**
- * Parses persisted favorited manga IDs.
+ * Parses favorited manga IDs.
  * Returns null ONLY when raw is null (first visit trigger).
  */
 export function parseFavoriteMangaIds(raw: string | null): string[] | null {

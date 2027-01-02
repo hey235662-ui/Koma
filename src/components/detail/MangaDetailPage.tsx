@@ -4,6 +4,8 @@ import {
   ArrowLeft,
   Bookmark,
   BookOpen,
+  Download,
+  Flag,
   Info,
   Layers,
   Library,
@@ -13,7 +15,13 @@ import {
   Star,
 } from 'lucide-react';
 import { useKoma } from '../../context/KomaContext';
+import type { DownloadFormat } from '../../data/settings';
 import { getShelfIdsForManga } from '../../data/shelves';
+import {
+  downloadBatchChapters,
+  downloadSingleChapter,
+  type DownloadProgressInfo,
+} from '../../services/downloadEngine';
 import type {
   CatalogSeries,
   DetailTab,
@@ -21,7 +29,11 @@ import type {
   MangaSeriesDetail,
 } from '../../types/manga';
 import { SaveToShelfSheet } from '../library/SaveToShelfSheet';
-import { DetailChaptersTab } from './DetailChaptersTab';
+import { BatchDownloadSheet } from './BatchDownloadSheet';
+import {
+  DetailChaptersTab,
+  type ChapterDownloadItemState,
+} from './DetailChaptersTab';
 import { DetailDetailsTab } from './DetailDetailsTab';
 import { DetailRelatedTab } from './DetailRelatedTab';
 import { DetailReviewsTab } from './DetailReviewsTab';
@@ -42,12 +54,16 @@ export function MangaDetailPage({ detail }: MangaDetailPageProps) {
     theme,
     savedIds,
     toggleSave,
+    catalog,
     catalogMap,
     goBack,
     openMangaDetail,
     openReader,
     openExploreWithGenre,
     showToast,
+    settings,
+    updateSettings,
+    acquireOverlayLock,
     userReviews,
     addUserReview,
     helpfulReviewIds,
@@ -61,15 +77,23 @@ export function MangaDetailPage({ detail }: MangaDetailPageProps) {
     restoreFavoriteManga,
     trackMangaVisit,
     trackMangaTime,
+    heroSlides,
+    siteControls,
+    openLegalSupportPage,
   } = useKoma();
 
   const [activeTab, setActiveTab] = useState<DetailTab>('chapters');
   const [isHeaderCollapsed, setIsHeaderCollapsed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [isSaveToShelfOpen, setIsSaveToShelfOpen] = useState(false);
+  const [isBatchDownloadOpen, setIsBatchDownloadOpen] = useState(false);
+  const [downloadStates, setDownloadStates] = useState<
+    Record<number, ChapterDownloadItemState>
+  >({});
   const [popKey, setPopKey] = useState(0);
   const [isMobileSynClamped, setIsMobileSynClamped] = useState(true);
   const [isDesktopSynClamped, setIsDesktopSynClamped] = useState(false);
+  const doneTimersRef = useRef<Record<number, number>>({});
 
   const memberShelfCount = useMemo(
     () => getShelfIdsForManga(shelves, detail.id).length,
@@ -115,12 +139,22 @@ export function MangaDetailPage({ detail }: MangaDetailPageProps) {
     return resolved;
   }, [detail.relatedIds, catalogMap]);
 
-  // Reset tab & menu smoothly when switching to a different manga series
+  // Reset tab, menu & download timers cleanly when switching to a different manga series
   useEffect(() => {
     setActiveTab('chapters');
     setMenuOpen(false);
     setIsHeaderCollapsed(false);
+    setIsBatchDownloadOpen(false);
+    setDownloadStates({});
+    Object.values(doneTimersRef.current).forEach((t) => window.clearTimeout(t));
+    doneTimersRef.current = {};
   }, [detail.id]);
+
+  useEffect(() => {
+    return () => {
+      Object.values(doneTimersRef.current).forEach((t) => window.clearTimeout(t));
+    };
+  }, []);
 
   // Live engagement tracking for Manga Detail visits + dwell time
   useEffect(() => {
@@ -325,6 +359,115 @@ export function MangaDetailPage({ detail }: MangaDetailPageProps) {
     }, 30);
   }, [scrollToTabsOffset]);
 
+  const handleReportBrokenChapter = useCallback(() => {
+    setMenuOpen(false);
+    openLegalSupportPage('report', {
+      initialIssueType: 'Broken Chapter',
+      initialTarget: detail.title,
+    });
+  }, [openLegalSupportPage, detail.title]);
+
+  const handleOpenBatchDownload = useCallback(() => {
+    if (!siteControls.allowDownloads) {
+      showToast('Downloads are currently paused.', { variant: 'warning' });
+      return;
+    }
+    setIsBatchDownloadOpen(true);
+  }, [siteControls.allowDownloads, showToast]);
+
+  const handleDownloadChapter = useCallback(
+    async (chapter: MangaChapter) => {
+      if (!siteControls.allowDownloads) {
+        showToast('Downloads are currently paused.', { variant: 'warning' });
+        return;
+      }
+      const existing = downloadStates[chapter.number];
+      if (existing?.status === 'downloading') return;
+      if (doneTimersRef.current[chapter.number]) {
+        window.clearTimeout(doneTimersRef.current[chapter.number]);
+      }
+      const fmt = settings.downloadFormat;
+      setDownloadStates((prev) => ({
+        ...prev,
+        [chapter.number]: { status: 'downloading', progress: 6 },
+      }));
+      try {
+        await downloadSingleChapter(
+          detail,
+          chapter,
+          fmt,
+          (info) => {
+            setDownloadStates((prev) => ({
+              ...prev,
+              [chapter.number]: { status: 'downloading', progress: info.percent },
+            }));
+          },
+          { heroSlides, catalog }
+        );
+        setDownloadStates((prev) => ({
+          ...prev,
+          [chapter.number]: { status: 'done', progress: 100 },
+        }));
+        showToast(`Downloaded Ch. ${chapter.number} (${fmt.toUpperCase()})`, {
+          variant: 'success',
+        });
+        doneTimersRef.current[chapter.number] = window.setTimeout(() => {
+          setDownloadStates((prev) => {
+            const copy = { ...prev };
+            delete copy[chapter.number];
+            return copy;
+          });
+        }, 2600);
+      } catch {
+        setDownloadStates((prev) => {
+          const copy = { ...prev };
+          delete copy[chapter.number];
+          return copy;
+        });
+        showToast(`Failed to download Ch. ${chapter.number}`, { variant: 'error' });
+      }
+    },
+    [
+      siteControls.allowDownloads,
+      downloadStates,
+      settings.downloadFormat,
+      detail,
+      heroSlides,
+      catalog,
+      showToast,
+    ]
+  );
+
+  const handleDownloadBatch = useCallback(
+    async (
+      selectedChapters: MangaChapter[],
+      fmt: DownloadFormat,
+      onProgress: (info: DownloadProgressInfo) => void
+    ) => {
+      if (!siteControls.allowDownloads) {
+        showToast('Downloads are currently paused.', { variant: 'warning' });
+        throw new Error('Downloads paused');
+      }
+      try {
+        const res = await downloadBatchChapters(
+          detail,
+          selectedChapters,
+          fmt,
+          onProgress,
+          { heroSlides, catalog }
+        );
+        showToast(
+          `Downloaded ${res.count} ${res.count === 1 ? 'chapter' : 'chapters'} (${fmt.toUpperCase()})`,
+          { variant: 'success' }
+        );
+      } catch {
+        showToast('Batch download failed — please try again', { variant: 'error' });
+        throw new Error('Batch download failed');
+      }
+    },
+    [siteControls.allowDownloads, detail, heroSlides, catalog, showToast]
+  );
+
   const renderTabContent = () => {
     if (activeTab === 'details') {
       return (
@@ -341,6 +484,7 @@ export function MangaDetailPage({ detail }: MangaDetailPageProps) {
           detail={detail}
           userReviews={seriesUserReviews}
           helpfulReviewIds={helpfulReviewIds}
+          allowPublicReviews={siteControls.allowPublicReviews}
           onAddReview={(payload) => addUserReview(detail.id, payload)}
           onToggleHelpful={toggleHelpfulReview}
         />
@@ -363,7 +507,9 @@ export function MangaDetailPage({ detail }: MangaDetailPageProps) {
         lastReadChapter={effectiveLastReadChapter}
         progress={seriesProgress}
         chapterRatings={chapterRatings}
+        downloadStates={downloadStates}
         onSelectChapter={handleReadClick}
+        onDownloadChapter={siteControls.allowDownloads ? handleDownloadChapter : undefined}
       />
     );
   };
@@ -622,6 +768,17 @@ export function MangaDetailPage({ detail }: MangaDetailPageProps) {
                       <Info size={15} aria-hidden="true" />
                       <span>Jump to Details</span>
                     </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleReportBrokenChapter}
+                      className="flex w-full items-center gap-2.5 rounded-[11px] px-3 py-2.5 text-left text-[13px] font-semibold bg-transparent border-none hover:opacity-80"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      <Flag size={15} aria-hidden="true" />
+                      <span>Report Broken Chapter</span>
+                    </button>
                   </div>
                 )}
               </div>
@@ -871,6 +1028,24 @@ export function MangaDetailPage({ detail }: MangaDetailPageProps) {
                 />
               </span>
             </button>
+
+            {siteControls.allowDownloads && (
+              <button
+                type="button"
+                onClick={handleOpenBatchDownload}
+                aria-label={`Download chapters for ${detail.title}`}
+                className="inline-flex h-[48px] w-[48px] shrink-0 items-center justify-center rounded-full active:scale-[0.94]"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  border: '1px solid var(--border-strong)',
+                  boxShadow: 'var(--shadow-card)',
+                  color: 'var(--text-primary)',
+                  transition: 'background-color 180ms ease, border-color 180ms ease, transform 140ms ease',
+                }}
+              >
+                <Download size={19} strokeWidth={2} aria-hidden="true" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -1067,6 +1242,33 @@ export function MangaDetailPage({ detail }: MangaDetailPageProps) {
                 </span>
               </button>
             </div>
+
+            {siteControls.allowDownloads && (
+              <button
+                type="button"
+                onClick={handleOpenBatchDownload}
+                className="mt-2.5 inline-flex h-[42px] w-full items-center justify-center gap-2 rounded-full text-[13px] font-semibold transition-colors hover:opacity-90 active:scale-[0.97]"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  color: 'var(--text-primary)',
+                  border: '1px solid var(--border-strong)',
+                  boxShadow: 'var(--shadow-card)',
+                }}
+              >
+                <Download size={14.5} strokeWidth={2} style={{ color: '#C88A55' }} aria-hidden="true" />
+                <span>Download Chapters</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleReportBrokenChapter}
+              className="mt-2 inline-flex h-[34px] w-full items-center justify-center gap-1.5 rounded-full border-none bg-transparent text-[12px] font-semibold transition-opacity hover:opacity-80 active:scale-[0.98]"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <Flag size={13} strokeWidth={1.9} aria-hidden="true" />
+              <span>Report Broken Chapter</span>
+            </button>
 
             {/* Compact Quick-Stats Card */}
             <div
@@ -1270,6 +1472,18 @@ export function MangaDetailPage({ detail }: MangaDetailPageProps) {
         mangaId={detail.id}
         mangaTitle={detail.title}
         onClose={() => setIsSaveToShelfOpen(false)}
+      />
+      <BatchDownloadSheet
+        isOpen={isBatchDownloadOpen}
+        mangaTitle={detail.title}
+        chapters={detail.chapters}
+        lastReadChapter={effectiveLastReadChapter}
+        progress={seriesProgress}
+        format={settings.downloadFormat}
+        onChangeFormat={(next) => updateSettings({ downloadFormat: next })}
+        onDownloadBatch={handleDownloadBatch}
+        onClose={() => setIsBatchDownloadOpen(false)}
+        acquireOverlayLock={acquireOverlayLock}
       />
     </div>
   );

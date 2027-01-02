@@ -22,10 +22,11 @@ import {
 const NOW_ISO = '2026-12-30T18:00:00.000Z';
 
 test('generateUsername, getFirstName, and getUserInitials format cleanly', () => {
-  assert.equal(generateUsername('Aoi Takahashi'), 'aoi_takahashi');
-  assert.equal(generateUsername('  Renji  Sato!! '), 'renji_sato');
-  assert.equal(generateUsername('Sōma-Kuro'), 'soma_kuro');
-  assert.equal(generateUsername('   '), 'koma_reader');
+  assert.equal(generateUsername('Og pagal'), 'ogpagal');
+  assert.equal(generateUsername('Aoi Takahashi'), 'aoitakahashi');
+  assert.equal(generateUsername('  Renji  Sato!! '), 'renjisato');
+  assert.equal(generateUsername('Sōma-Kuro'), 'somakuro');
+  assert.equal(generateUsername('   '), 'komareader');
 
   assert.equal(getFirstName('Renji Sato'), 'Renji');
   assert.equal(getFirstName('Sora'), 'Sora');
@@ -62,7 +63,7 @@ test('seeded demo account authenticates and rejects wrong password', () => {
   assert.equal(ok.ok, true);
   if (ok.ok) {
     assert.equal(ok.user.name, 'Renji Sato');
-    assert.equal(ok.user.username, 'renji_sato');
+    assert.equal(ok.user.username, 'renjisato');
     assert.equal('passwordHash' in ok.user, false);
   }
 
@@ -108,8 +109,8 @@ test('registerAccount validates fields, prevents duplicates, and handles unique 
   const created = registerAccount(
     seeded,
     {
-      name: 'Renji Sato',
-      email: 'renji2@koma.app',
+      name: 'Og pagal',
+      email: 'og1@koma.app',
       password: 'password123',
     },
     NOW_ISO,
@@ -118,8 +119,23 @@ test('registerAccount validates fields, prevents duplicates, and handles unique 
   assert.equal(created.ok, true);
   if (created.ok) {
     assert.equal(created.isNewAccount, true);
-    assert.equal(created.user.username, 'renji_sato_2');
+    assert.equal(created.user.username, 'ogpagal');
     assert.equal(created.nextAccounts.length, 2);
+
+    const duplicateName = registerAccount(
+      created.nextAccounts,
+      {
+        name: 'Og pagal',
+        email: 'og2@koma.app',
+        password: 'password123',
+      },
+      NOW_ISO,
+      'usr_test_3'
+    );
+    assert.equal(duplicateName.ok, true);
+    if (duplicateName.ok) {
+      assert.equal(duplicateName.user.username, 'ogpagal2');
+    }
 
     const parsed = parseStoredAccounts(JSON.stringify(created.nextAccounts));
     assert.ok(parsed);
@@ -127,7 +143,7 @@ test('registerAccount validates fields, prevents duplicates, and handles unique 
 
     const active = parseActiveUser(JSON.stringify(created.user));
     assert.ok(active);
-    assert.equal(active.email, 'renji2@koma.app');
+    assert.equal(active.email, 'og1@koma.app');
   }
 });
 
@@ -143,7 +159,7 @@ test('signInWithGoogleAccount creates new Google user and reuses existing', () =
   if (!first.ok) return;
   assert.equal(first.isNewAccount, true);
   assert.equal(first.user.provider, 'google');
-  assert.equal(first.user.username, 'sora_minato');
+  assert.equal(first.user.username, 'soraminato');
 
   const second = signInWithGoogleAccount(
     first.nextAccounts,

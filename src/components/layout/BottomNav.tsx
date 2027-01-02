@@ -15,6 +15,7 @@ interface BottomNavProps {
       | 'auth'
       | 'legal'
       | 'notifications'
+      | 'download-app'
       | 'not-found'
     >
   ) => void;
@@ -42,6 +43,7 @@ export function BottomNav({
     activePage === 'auth' ||
     activePage === 'legal' ||
     activePage === 'notifications' ||
+    activePage === 'download-app' ||
     activePage === 'not-found';
   const isHidden = isRouteHidden || isAutoHidden;
   const activeIndex =

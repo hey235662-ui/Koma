@@ -1,27 +1,37 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  EDITORIAL_PAGE_META,
-  HELP_FAQS,
   ISSUE_REPORT_CATEGORIES,
+  VALID_LEGAL_PAGE_IDS,
   appendIssueReport,
   appendMangaRequest,
+  mapIssueCategoryToSubmissionCategory,
   parseIssueReports,
   parseMangaRequests,
   validateIssueReport,
   validateMangaRequest,
 } from '../data/editorialPages';
+import { DEMO_CMS_PAGES } from '../demo';
 
-test('editorial page metadata covers all 6 legal & support routes', () => {
-  const keys = Object.keys(EDITORIAL_PAGE_META).sort();
-  assert.deepEqual(keys, ['dmca', 'help', 'privacy', 'report', 'request', 'terms']);
-  assert.equal(EDITORIAL_PAGE_META.privacy.sectionLabel, 'LEGAL');
-  assert.equal(EDITORIAL_PAGE_META.terms.sectionLabel, 'LEGAL');
-  assert.equal(EDITORIAL_PAGE_META.dmca.sectionLabel, 'LEGAL');
-  assert.equal(EDITORIAL_PAGE_META.help.sectionLabel, 'SUPPORT');
-  assert.equal(EDITORIAL_PAGE_META.request.sectionLabel, 'SUPPORT');
-  assert.equal(EDITORIAL_PAGE_META.report.sectionLabel, 'SUPPORT');
-  assert.equal(HELP_FAQS.length, 5);
+test('editorial CMS pages cover all 9 legal, editorial & support routes cleanly', () => {
+  const keys = Object.keys(DEMO_CMS_PAGES).sort();
+  assert.deepEqual(keys, [...VALID_LEGAL_PAGE_IDS].sort());
+  assert.equal(DEMO_CMS_PAGES.about.meta.sectionLabel, 'ABOUT');
+  assert.equal(DEMO_CMS_PAGES.privacy.meta.sectionLabel, 'LEGAL');
+  assert.equal(DEMO_CMS_PAGES.terms.meta.sectionLabel, 'LEGAL');
+  assert.equal(DEMO_CMS_PAGES.dmca.meta.sectionLabel, 'LEGAL');
+  assert.equal(DEMO_CMS_PAGES.faq.meta.sectionLabel, 'SUPPORT');
+  assert.equal(DEMO_CMS_PAGES.contact.meta.sectionLabel, 'SUPPORT');
+  assert.equal(DEMO_CMS_PAGES.help.meta.sectionLabel, 'SUPPORT');
+  assert.equal(DEMO_CMS_PAGES.request.meta.sectionLabel, 'SUPPORT');
+  assert.equal(DEMO_CMS_PAGES.report.meta.sectionLabel, 'SUPPORT');
+  assert.equal(DEMO_CMS_PAGES.help.faqs?.length, 5);
+  assert.equal(DEMO_CMS_PAGES.faq.faqs?.length, 5);
+
+  assert.equal(mapIssueCategoryToSubmissionCategory('Broken Chapter'), 'broken_chapter');
+  assert.equal(mapIssueCategoryToSubmissionCategory('Missing Page'), 'broken_chapter');
+  assert.equal(mapIssueCategoryToSubmissionCategory('Copyright'), 'dmca');
+  assert.equal(mapIssueCategoryToSubmissionCategory('UI Bug'), 'support');
 });
 
 test('validateMangaRequest & appendMangaRequest persist trimmed entries cleanly', () => {

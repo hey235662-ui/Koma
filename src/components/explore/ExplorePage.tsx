@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Library, Search, SlidersHorizontal, X } from 'lucide-react';
 import { EXPLORE_GENRE_CAPSULES } from '../../data/catalog';
 import { useKoma } from '../../context/KomaContext';
-import { komaApi, type QuickSearchChip } from '../../services/komaApi';
+import type { QuickSearchChip } from '../../services/komaApi';
 import type {
   ArtCapsuleItem,
   CatalogSeries,
@@ -48,6 +48,8 @@ export function ExplorePage() {
     toggleSave,
     catalog,
     catalogMap,
+    exploreShelves,
+    quickSearchChips,
     focusSearchSignal,
     navigateTo,
     openMangaDetail,
@@ -62,9 +64,6 @@ export function ExplorePage() {
     finishAddToShelfFlow,
     showToast,
   } = useKoma();
-
-  const exploreShelves = useMemo(() => komaApi.getExploreShelves(), []);
-  const quickSearchChips = useMemo(() => komaApi.getQuickSearchChips(), []);
 
   const targetShelf = useMemo(
     () => (addingToShelfId ? shelves.find((s) => s.id === addingToShelfId) ?? null : null),
@@ -379,7 +378,7 @@ export function ExplorePage() {
         subtitle="Find your next favorite story."
         desktopSubtitle="Discover curated weekly shelves, fresh chapters, and timeless stories across every genre."
         metaItems={[
-          komaApi.isDemoMode() ? '40+ Series' : `${catalog.length} Series`,
+          catalog.length >= 40 ? '40+ Series' : `${catalog.length} Series`,
           '8 Genres',
           'Updated Daily',
         ]}

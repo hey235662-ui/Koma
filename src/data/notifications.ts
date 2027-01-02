@@ -1,10 +1,6 @@
 import type { LegalSupportPageId } from './editorialPages';
 import type { LibraryTab } from '../types/manga';
 
-export const NOTIFICATIONS_BELL_CLEARED_KEY = 'koma_notifications_read';
-export const NOTIFICATION_READ_IDS_KEY = 'koma_notification_read_ids';
-export const NOTIFICATIONS_CLEARED_ALL_KEY = 'koma_notifications_cleared';
-
 export type NotificationGroup = 'Today' | 'This week' | 'Earlier';
 
 export type NotificationKind = 'chapter' | 'anime' | 'creator' | 'system';

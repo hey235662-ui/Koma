@@ -90,7 +90,7 @@ export function createDemoSeededAccounts(): StoredAccount[] {
     {
       id: 'usr_demo_renji',
       name: DEMO_ACCOUNT_NAME,
-      username: 'renji_sato',
+      username: 'renjisato',
       email: DEMO_ACCOUNT_EMAIL,
       banner: DEMO_DEFAULT_USER_BANNER,
       bio: 'Quietly collecting dark fantasy, seinen inkwork, and rain-soaked Kyoto stories.',

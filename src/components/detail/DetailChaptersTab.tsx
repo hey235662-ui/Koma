@@ -1,5 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, Calendar, FileText, Play, Plus, Search, Star, X } from 'lucide-react';
+import {
+  ArrowDown,
+  Calendar,
+  Check,
+  Download,
+  FileText,
+  Play,
+  Plus,
+  Search,
+  Star,
+  X,
+} from 'lucide-react';
 import type { MangaChapter, ReadingProgressEntry } from '../../types/manga';
 import { filterAndSortChapters } from '../../utils/detailHelpers';
 import {
@@ -8,13 +19,20 @@ import {
   resolveDisplayedChapterRating,
 } from '../../utils/readerHelpers';
 
+export interface ChapterDownloadItemState {
+  status: 'downloading' | 'done';
+  progress: number;
+}
+
 interface DetailChaptersTabProps {
   mangaId: string;
   chapters: MangaChapter[];
   lastReadChapter: number | null;
   progress?: ReadingProgressEntry;
   chapterRatings?: Record<string, number>;
+  downloadStates?: Record<number, ChapterDownloadItemState>;
   onSelectChapter: (chapter: MangaChapter) => void;
+  onDownloadChapter?: (chapter: MangaChapter) => void;
 }
 
 const CHAPTERS_PAGE_SIZE = 12;
@@ -25,7 +43,9 @@ export function DetailChaptersTab({
   lastReadChapter,
   progress,
   chapterRatings,
+  downloadStates,
   onSelectChapter,
+  onDownloadChapter,
 }: DetailChaptersTabProps) {
   const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -177,117 +197,188 @@ export function DetailChaptersTab({
             const userRating = chapterRatings?.[getChapterRatingKey(mangaId, chapter.number)];
             const displayRating = resolveDisplayedChapterRating(chapter.rating, userRating);
 
+            const dlState = downloadStates?.[chapter.number];
+            const isDlBusy = dlState?.status === 'downloading';
+            const isDlDone = dlState?.status === 'done';
+            const ringRadius = 13;
+            const ringCirc = 2 * Math.PI * ringRadius;
+            const ringOffset =
+              ringCirc - ((dlState?.progress ?? 0) / 100) * ringCirc;
+
             return (
-              <button
+              <div
                 key={chapter.id}
-                type="button"
-                onClick={() => onSelectChapter(chapter)}
-                className="koma-chapter-card group flex w-full items-center gap-3 rounded-[16px] px-[12px] py-[10px] text-left active:scale-[0.985]"
+                className="koma-chapter-card group flex w-full items-center gap-2.5 rounded-[16px] px-[12px] py-[10px]"
               >
-                {/* Left: Landscape Thumbnail with Frosted Mini Rating Pill */}
-                <div
-                  className="relative h-[58px] w-[92px] lg:h-[66px] lg:w-[108px] shrink-0 overflow-hidden rounded-[11px]"
-                  style={{ backgroundColor: 'var(--bg-subtle)' }}
+                <button
+                  type="button"
+                  onClick={() => onSelectChapter(chapter)}
+                  className="flex min-w-0 flex-1 items-center gap-3 border-none bg-transparent p-0 text-left active:scale-[0.985]"
                 >
-                  <img
-                    src={chapter.thumbnail}
-                    alt=""
-                    referrerPolicy="no-referrer"
-                    loading="lazy"
-                    decoding="async"
-                    className="h-full w-full object-cover object-[center_22%] transition-transform duration-300 ease-out group-hover:scale-105"
-                  />
-                  <span
-                    aria-label={`Rated ${displayRating.toFixed(1)} out of 5`}
-                    className="absolute bottom-[5px] left-[5px] inline-flex items-center gap-[3px] rounded-[6px] px-[6px] py-[2px] text-[10px] font-bold leading-none text-white tabular-nums"
-                    style={{
-                      backgroundColor: 'rgba(14, 14, 13, 0.74)',
-                      backdropFilter: 'blur(8px)',
-                      WebkitBackdropFilter: 'blur(8px)',
-                    }}
+                  {/* Left: Landscape Thumbnail with Frosted Mini Rating Pill */}
+                  <div
+                    className="relative h-[58px] w-[92px] lg:h-[66px] lg:w-[108px] shrink-0 overflow-hidden rounded-[11px]"
+                    style={{ backgroundColor: 'var(--bg-subtle)' }}
                   >
-                    <Star
-                      size={9.5}
-                      fill="#C88A55"
-                      stroke="#C88A55"
-                      aria-hidden="true"
+                    <img
+                      src={chapter.thumbnail}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover object-[center_22%] transition-transform duration-300 ease-out group-hover:scale-105"
                     />
-                    <span>{displayRating.toFixed(1)}</span>
-                  </span>
-                </div>
-
-                {/* Center: Title-First 3-Line Editorial Hierarchy */}
-                <div className="min-w-0 flex-1 overflow-visible">
-                  <p
-                    className="truncate py-[1px] text-[15px] font-bold leading-[1.35] tracking-[-0.015em]"
-                    style={{ color: 'var(--text-primary)' }}
-                  >
-                    {chapter.title}
-                  </p>
-
-                  <div className="mt-[3px] flex min-w-0 items-center gap-[6px]">
                     <span
-                      className="whitespace-nowrap text-[10.5px] font-bold uppercase leading-[1.3] tracking-[0.06em] tabular-nums"
+                      aria-label={`Rated ${displayRating.toFixed(1)} out of 5`}
+                      className="absolute bottom-[5px] left-[5px] inline-flex items-center gap-[3px] rounded-[6px] px-[6px] py-[2px] text-[10px] font-bold leading-none text-white tabular-nums"
+                      style={{
+                        backgroundColor: 'rgba(14, 14, 13, 0.74)',
+                        backdropFilter: 'blur(8px)',
+                        WebkitBackdropFilter: 'blur(8px)',
+                      }}
+                    >
+                      <Star
+                        size={9.5}
+                        fill="#C88A55"
+                        stroke="#C88A55"
+                        aria-hidden="true"
+                      />
+                      <span>{displayRating.toFixed(1)}</span>
+                    </span>
+                  </div>
+
+                  {/* Center: Title-First 3-Line Editorial Hierarchy */}
+                  <div className="min-w-0 flex-1 overflow-visible">
+                    <p
+                      className="truncate py-[1px] text-[15px] font-bold leading-[1.35] tracking-[-0.015em]"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      {chapter.title}
+                    </p>
+
+                    <div className="mt-[3px] flex min-w-0 items-center gap-[6px]">
+                      <span
+                        className="whitespace-nowrap text-[10.5px] font-bold uppercase leading-[1.3] tracking-[0.06em] tabular-nums"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        Chapter {chapter.number}
+                      </span>
+                      {isRead ? (
+                        <span
+                          className="inline-flex h-[18px] shrink-0 items-center rounded-full px-[7px] text-[10px] font-semibold leading-none"
+                          style={{
+                            backgroundColor: 'var(--bg-subtle)',
+                            color: 'var(--text-muted)',
+                          }}
+                        >
+                          Read
+                        </span>
+                      ) : showUnreadDot ? (
+                        <span
+                          className="inline-block h-[6px] w-[6px] shrink-0 rounded-full"
+                          style={{ backgroundColor: '#C88A55' }}
+                          aria-label="New unread chapter"
+                        />
+                      ) : null}
+                    </div>
+
+                    <div
+                      className="mt-[5px] flex items-center gap-2 overflow-visible pt-[1px] pb-[2px] text-[11.5px] font-medium leading-[1.45] tabular-nums"
                       style={{ color: 'var(--text-muted)' }}
                     >
-                      Chapter {chapter.number}
-                    </span>
-                    {isRead ? (
-                      <span
-                        className="inline-flex h-[18px] shrink-0 items-center rounded-full px-[7px] text-[10px] font-semibold leading-none"
-                        style={{
-                          backgroundColor: 'var(--bg-subtle)',
-                          color: 'var(--text-muted)',
-                        }}
-                      >
-                        Read
+                      <span className="inline-flex shrink-0 items-center gap-1 overflow-visible whitespace-nowrap leading-[1.45]">
+                        <Calendar size={12.5} strokeWidth={1.85} className="shrink-0" aria-hidden="true" />
+                        <span className="overflow-visible leading-[1.45]">{chapter.releaseDate}</span>
                       </span>
-                    ) : showUnreadDot ? (
                       <span
-                        className="inline-block h-[6px] w-[6px] shrink-0 rounded-full"
-                        style={{ backgroundColor: '#C88A55' }}
-                        aria-label="New unread chapter"
+                        aria-hidden="true"
+                        className="h-[11px] w-px shrink-0"
+                        style={{
+                          backgroundColor: 'var(--border-strong)',
+                          opacity: 0.7,
+                        }}
                       />
-                    ) : null}
+                      <span className="inline-flex shrink-0 items-center gap-1 overflow-visible whitespace-nowrap leading-[1.45]">
+                        <FileText size={12.5} strokeWidth={1.85} className="shrink-0" aria-hidden="true" />
+                        <span className="overflow-visible leading-[1.45]">{chapter.pageCount} pages</span>
+                      </span>
+                    </div>
                   </div>
+                </button>
 
-                  <div
-                    className="mt-[5px] flex items-center gap-2 overflow-visible pt-[1px] pb-[2px] text-[11.5px] font-medium leading-[1.45] tabular-nums"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    <span className="inline-flex shrink-0 items-center gap-1 overflow-visible whitespace-nowrap leading-[1.45]">
-                      <Calendar size={12.5} strokeWidth={1.85} className="shrink-0" aria-hidden="true" />
-                      <span className="overflow-visible leading-[1.45]">{chapter.releaseDate}</span>
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className="h-[11px] w-px shrink-0"
+                {/* Right: Single-Chapter Download + Play Actions */}
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {onDownloadChapter && (
+                    <button
+                      type="button"
+                      onClick={() => onDownloadChapter(chapter)}
+                      disabled={isDlBusy}
+                      aria-label={
+                        isDlBusy
+                          ? `Downloading Chapter ${chapter.number}, ${dlState?.progress ?? 0}%`
+                          : `Download Chapter ${chapter.number}`
+                      }
+                      className="relative inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full border-none transition-colors active:scale-[0.92] disabled:cursor-wait"
                       style={{
-                        backgroundColor: 'var(--border-strong)',
-                        opacity: 0.7,
+                        backgroundColor: isDlDone
+                          ? 'rgba(200, 138, 85, 0.2)'
+                          : 'var(--bg-subtle)',
+                        color: isDlDone || isDlBusy ? '#C88A55' : 'var(--text-secondary)',
                       }}
-                    />
-                    <span className="inline-flex shrink-0 items-center gap-1 overflow-visible whitespace-nowrap leading-[1.45]">
-                      <FileText size={12.5} strokeWidth={1.85} className="shrink-0" aria-hidden="true" />
-                      <span className="overflow-visible leading-[1.45]">{chapter.pageCount} pages</span>
-                    </span>
-                  </div>
-                </div>
+                    >
+                      {isDlBusy ? (
+                        <svg
+                          width="34"
+                          height="34"
+                          viewBox="0 0 34 34"
+                          className="-rotate-90"
+                          aria-hidden="true"
+                        >
+                          <circle
+                            cx="17"
+                            cy="17"
+                            r={ringRadius}
+                            fill="none"
+                            stroke="var(--border-strong)"
+                            strokeWidth="2.5"
+                          />
+                          <circle
+                            cx="17"
+                            cy="17"
+                            r={ringRadius}
+                            fill="none"
+                            stroke="#C88A55"
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                            strokeDasharray={ringCirc}
+                            strokeDashoffset={ringOffset}
+                          />
+                        </svg>
+                      ) : isDlDone ? (
+                        <Check size={14} strokeWidth={2.5} aria-hidden="true" />
+                      ) : (
+                        <Download size={14} strokeWidth={2} aria-hidden="true" />
+                      )}
+                    </button>
+                  )}
 
-                {/* Right: Refined Caramel-Tinted Play Circle */}
-                <span
-                  aria-hidden="true"
-                  className="koma-chapter-play inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full"
-                >
-                  <Play
-                    size={13}
-                    fill="#C88A55"
-                    stroke="#C88A55"
-                    strokeWidth={1.8}
-                    className="translate-x-[1px]"
-                  />
-                </span>
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => onSelectChapter(chapter)}
+                    aria-label={`Read Chapter ${chapter.number}`}
+                    className="koma-chapter-play inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full border-none active:scale-[0.92]"
+                  >
+                    <Play
+                      size={13}
+                      fill="#C88A55"
+                      stroke="#C88A55"
+                      strokeWidth={1.8}
+                      className="translate-x-[1px]"
+                      aria-hidden="true"
+                    />
+                  </button>
+                </div>
+              </div>
             );
           })}
         </div>

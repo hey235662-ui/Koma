@@ -1,9 +1,28 @@
-import type {
-  IssueReportCategory,
-  LegalSupportPageId,
-} from '../data/editorialPages';
-
 export type ThemeMode = 'dark' | 'light';
+
+export type LegalSupportPageId =
+  | 'about'
+  | 'faq'
+  | 'terms'
+  | 'privacy'
+  | 'dmca'
+  | 'contact'
+  | 'help'
+  | 'request'
+  | 'report';
+
+export type IssueReportCategory =
+  | 'Broken Chapter'
+  | 'Missing Page'
+  | 'UI Bug'
+  | 'Copyright'
+  | 'Other';
+
+export type SubmissionCategory =
+  | 'broken_chapter'
+  | 'manga_request'
+  | 'support'
+  | 'dmca';
 
 export type AppPage =
   | 'home'
@@ -18,6 +37,7 @@ export type AppPage =
   | 'auth'
   | 'profile'
   | 'legal'
+  | 'download-app'
   | 'not-found';
 
 export type DetailTab = 'chapters' | 'details' | 'reviews' | 'related';
@@ -37,12 +57,14 @@ export type NavEntry =
   | { type: 'article'; articleId: string; scrollY: number }
   | { type: 'shelf'; shelfId: string; scrollY: number }
   | { type: 'detail'; mangaId: string; scrollY: number }
+  | { type: 'download-app'; scrollY: number }
   | { type: 'not-found'; missingPath?: string; scrollY: number }
   | {
       type: 'legal';
       pageId: LegalSupportPageId;
       scrollToFaq?: boolean;
       initialIssueType?: IssueReportCategory;
+      initialTarget?: string;
       scrollY: number;
     }
   | {
@@ -80,9 +102,18 @@ export interface ExploreFilterState {
   minRating: number;
 }
 
+export type HeroSlideSourceType = 'manga' | 'news' | 'custom';
+
 export interface HeroSlide {
   id: string;
   slug: string;
+  sourceType?: HeroSlideSourceType;
+  autoSlideSeconds?: number;
+  ctaLabel?: string;
+  targetMangaId?: string;
+  targetArticleId?: string;
+  targetUrl?: string;
+  description?: string;
   title: string;
   author: string;
   genre: string[];
@@ -93,6 +124,109 @@ export interface HeroSlide {
   status: SeriesStatus;
   desktopBanner: string;
   mobileBanner: string;
+}
+
+export interface SiteControlsConfig {
+  maintenanceMode: boolean;
+  maintenanceTitle: string;
+  maintenanceMessage: string;
+  maintenanceEta?: string;
+  allowSignUps: boolean;
+  allowPublicReviews: boolean;
+  allowDownloads: boolean;
+  allowGuestReading: boolean;
+}
+
+export interface EditorialSection {
+  number: string;
+  heading: string;
+  paragraphs: string[];
+  callout?: string;
+}
+
+export interface FaqItem {
+  id: string;
+  question: string;
+  answer: string;
+}
+
+export interface EditorialDocumentMeta {
+  id: LegalSupportPageId;
+  sectionLabel: 'LEGAL' | 'SUPPORT' | 'ABOUT';
+  eyebrow: string;
+  title: string;
+  dek: string;
+  readTime?: string;
+}
+
+export interface CmsPageData {
+  meta: EditorialDocumentMeta;
+  sections: EditorialSection[];
+  faqs?: FaqItem[];
+  contactEmail?: string;
+  socialHandle?: string;
+}
+
+export interface FooterLinkItem {
+  label: string;
+  pageId: LegalSupportPageId;
+}
+
+export interface FooterCmsData {
+  tagline: string;
+  contactEmail: string;
+  socialHandle: string;
+  locationLabel: string;
+  policyNote: string;
+  appPromoEyebrow: string;
+  appPromoTitle: string;
+  appPromoSubtitle: string;
+  legalLinks: FooterLinkItem[];
+  supportLinks: FooterLinkItem[];
+}
+
+export interface AppReleaseHighlight {
+  title: string;
+  description: string;
+}
+
+export interface AppReleaseData {
+  appName: string;
+  developerName: string;
+  tagline: string;
+  version: string;
+  sizeLabel: string;
+  minAndroid: string;
+  downloadsLabel: string;
+  contentRating: string;
+  updatedLabel: string;
+  apkUrl: string;
+  hasDirectApk: boolean;
+  aboutSummary: string[];
+  highlightPills: string[];
+  releaseHighlights: AppReleaseHighlight[];
+  installSteps: string[];
+  screenshots: Array<{ id: string; label: string; src: string }>;
+  baselineCounts: Record<1 | 2 | 3 | 4 | 5, number>;
+}
+
+export interface StructuredSubmissionInput {
+  category: SubmissionCategory;
+  title?: string;
+  author?: string;
+  genres?: ExploreGenre[];
+  target?: string;
+  issueType?: IssueReportCategory;
+  description: string;
+  contactEmail?: string;
+  mangaId?: string;
+  chapterNumber?: number;
+}
+
+export interface StructuredSubmissionRecord extends StructuredSubmissionInput {
+  id: string;
+  submittedAt: number;
+  status: 'received';
 }
 
 export interface MangaCardItem {

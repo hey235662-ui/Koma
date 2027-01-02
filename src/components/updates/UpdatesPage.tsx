@@ -4,7 +4,6 @@ import {
   UPDATE_CATEGORIES,
   type UpdateCategory,
 } from '../../data/updates';
-import { komaApi } from '../../services/komaApi';
 import { useKoma } from '../../context/KomaContext';
 import {
   filterUpdates,
@@ -19,6 +18,7 @@ const LOAD_MORE_STEP = 9;
 
 export function UpdatesPage() {
   const {
+    newsUpdates,
     openArticle,
     openMangaDetail,
     openReader,
@@ -27,7 +27,6 @@ export function UpdatesPage() {
     showToast,
     resetDockVisibility,
   } = useKoma();
-  const newsUpdates = useMemo(() => komaApi.getUpdates(), []);
   const [activeCategory, setActiveCategory] = useState<'All' | UpdateCategory>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [savedOnly, setSavedOnly] = useState(false);

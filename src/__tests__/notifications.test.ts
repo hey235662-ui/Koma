@@ -61,6 +61,14 @@ test('routeHelpers resolves valid routes and flags unknown routes for 404 page',
     { type: 'home', scrollY: 0 },
     { type: 'detail', mangaId: 'hero-01', scrollY: 0 },
   ]);
+  assert.deepEqual(resolveInitialNavStackFromUrl('/download-app', ''), [
+    { type: 'home', scrollY: 0 },
+    { type: 'download-app', scrollY: 0 },
+  ]);
+  assert.deepEqual(resolveInitialNavStackFromUrl('/download', ''), [
+    { type: 'home', scrollY: 0 },
+    { type: 'download-app', scrollY: 0 },
+  ]);
   assert.deepEqual(resolveInitialNavStackFromUrl('/missing-route', ''), [
     { type: 'home', scrollY: 0 },
     { type: 'not-found', missingPath: '/missing-route', scrollY: 0 },

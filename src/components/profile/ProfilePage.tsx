@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  ArrowLeft,
   ArrowRight,
   Bell,
   BookOpen,
   ChevronRight,
   Download,
+  FileDown,
   LogOut,
   Moon,
   PanelBottom,
@@ -37,10 +39,10 @@ import {
 import {
   type ArticleFontScale,
   type DefaultReadingMode,
+  type DownloadFormat,
   computeReadingTaste,
 } from '../../data/settings';
 import { formatShelfCountLabel, formatShelfRelativeTime } from '../../data/shelves';
-import { komaApi } from '../../services/komaApi';
 
 type ProfileStudioTab = 'profile' | 'settings';
 
@@ -132,7 +134,7 @@ function SignOutModal({
           className="mt-2 text-[13px] leading-[1.55]"
           style={{ color: 'var(--text-secondary)' }}
         >
-          Your saved manga, shelves, and history will stay safe on this device.
+          Your saved manga, shelves, and history stay synced to your Koma account.
         </p>
 
         <div className="mt-[22px] grid grid-cols-2 gap-[10px]">
@@ -324,7 +326,7 @@ function ProfileColophonFooter() {
         className="mt-1.5 text-[11px] leading-[1.4]"
         style={{ color: 'var(--text-muted)' }}
       >
-        Koma Reader · v2.4 · Synced locally on this device
+        Koma Reader · v2.4 · Cloud-synced archive
       </p>
     </footer>
   );
@@ -362,13 +364,21 @@ export function ProfilePage() {
     openShelfDetail,
     showToast,
     acquireOverlayLock,
+    presets,
   } = useKoma();
 
   const [activeTab, setActiveTab] = useState<ProfileStudioTab>('profile');
+  const [isGuestSettingsOpen, setIsGuestSettingsOpen] = useState(false);
   const [isSignOutOpen, setIsSignOutOpen] = useState(false);
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
   const [isClearHistoryOpen, setIsClearHistoryOpen] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (currentUser) {
+      setIsGuestSettingsOpen(false);
+    }
+  }, [currentUser]);
 
   // Live Currently Reading from most recent History entry (synced immediately from Reader)
   const latestRead = useMemo(() => {
@@ -418,9 +428,9 @@ export function ProfilePage() {
       ? ['#C88A55', '#D7A77D', '#E3D4C3']
       : ['#C88A55', '#9E693D', '#594433'];
 
-  const handleConfirmSignOut = () => {
+  const handleConfirmSignOut = async () => {
     setIsSignOutOpen(false);
-    signOut();
+    await signOut();
     showToast('Signed out', { variant: 'info' });
   };
 
@@ -436,7 +446,7 @@ export function ProfilePage() {
     if (!file) return;
     try {
       const text = await file.text();
-      const result = importLibraryBackup(text);
+      const result = await importLibraryBackup(text);
       if (result.ok) {
         showToast('Backup restored successfully', { variant: 'success' });
       } else {
@@ -447,8 +457,456 @@ export function ProfilePage() {
     }
   };
 
-  // Phase 7A Guest Profile Gate (preserved 100%)
+  // Shared hairline-free Settings content used by both Logged-In Settings Tab and Guest Settings
+  const renderSettingsContent = (isGuest: boolean) => (
+    <div
+      key={isGuest ? 'guest-settings-content' : 'tab-settings'}
+      className={
+        isGuest
+          ? 'koma-tab-settle flex flex-col gap-[24px]'
+          : 'koma-tab-settle flex flex-col gap-[24px] px-[18px] lg:px-0'
+      }
+    >
+      {/* Hidden Import Backup File Input */}
+      <input
+        ref={importInputRef}
+        type="file"
+        accept="application/json,.json"
+        onChange={handleImportFile}
+        className="hidden"
+        aria-hidden="true"
+      />
+
+      {/* GROUP 1: APPEARANCE */}
+      <section aria-label="Appearance">
+        <SectionEyebrow>Appearance</SectionEyebrow>
+        <div className="mt-3 flex flex-col gap-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              {theme === 'dark' ? (
+                <Moon size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
+              ) : (
+                <Sun size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
+              )}
+              <span
+                className="truncate text-[14.5px] font-semibold"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                Theme
+              </span>
+            </div>
+            <CompactSegmentedPill<'light' | 'dark'>
+              ariaLabel="App theme"
+              value={settings.theme}
+              onChange={(next) => {
+                if (next !== theme) toggleTheme();
+                updateSettings({ theme: next });
+              }}
+              options={[
+                { value: 'light', label: 'Light' },
+                { value: 'dark', label: 'Dark' },
+              ]}
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <PanelBottom size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
+              <div className="min-w-0">
+                <p
+                  className="truncate text-[14.5px] font-semibold leading-[1.25]"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  Auto-Hide Bottom Dock
+                </p>
+                <p
+                  className="text-[12px]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  Tuck dock away while scrolling down
+                </p>
+              </div>
+            </div>
+            <ToggleSwitch
+              label="Auto-Hide Bottom Dock"
+              checked={settings.autoHideDock}
+              onChange={() =>
+                updateSettings({ autoHideDock: !settings.autoHideDock })
+              }
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <Sparkles size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
+              <div className="min-w-0">
+                <p
+                  className="truncate text-[14.5px] font-semibold leading-[1.25]"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  Reduced Motion
+                </p>
+                <p
+                  className="text-[12px]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  Pause drifting walls and subtle motion
+                </p>
+              </div>
+            </div>
+            <ToggleSwitch
+              label="Reduced Motion"
+              checked={settings.reducedMotion}
+              onChange={() =>
+                updateSettings({ reducedMotion: !settings.reducedMotion })
+              }
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* GROUP 2: READER & NEWS */}
+      <section aria-label="Reader and News">
+        <SectionEyebrow>Reader &amp; News</SectionEyebrow>
+        <div className="mt-3 flex flex-col gap-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <BookOpen size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
+              <span
+                className="truncate text-[14.5px] font-semibold"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                Default Reading Mode
+              </span>
+            </div>
+            <CompactSegmentedPill<DefaultReadingMode>
+              ariaLabel="Default reading mode"
+              value={settings.defaultReadingMode}
+              onChange={(next) => updateSettings({ defaultReadingMode: next })}
+              options={[
+                { value: 'vertical', label: 'Vertical' },
+                { value: 'paged', label: 'Paged' },
+              ]}
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <Type size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
+              <span
+                className="truncate text-[14.5px] font-semibold"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                Article Font Size
+              </span>
+            </div>
+            <CompactSegmentedPill<ArticleFontScale>
+              ariaLabel="Article font size"
+              value={settings.articleFontSize}
+              onChange={(next) => updateSettings({ articleFontSize: next })}
+              options={[
+                { value: 'sm', label: 'S' },
+                { value: 'md', label: 'M' },
+                { value: 'lg', label: 'L' },
+              ]}
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <Bell size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
+              <div className="min-w-0">
+                <p
+                  className="truncate text-[14.5px] font-semibold leading-[1.25]"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  Chapter &amp; News Badges
+                </p>
+                <p
+                  className="text-[12px]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  Show indicator dot on Updates tab
+                </p>
+              </div>
+            </div>
+            <ToggleSwitch
+              label="Chapter and News Badges"
+              checked={settings.showUpdateBadges}
+              onChange={() =>
+                updateSettings({ showUpdateBadges: !settings.showUpdateBadges })
+              }
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <FileDown size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
+              <div className="min-w-0">
+                <p
+                  className="truncate text-[14.5px] font-semibold leading-[1.25]"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  Download Format
+                </p>
+                <p
+                  className="text-[12px]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  PDF (universal) · CBZ (comic readers) · ZIP (image folder)
+                </p>
+              </div>
+            </div>
+            <CompactSegmentedPill<DownloadFormat>
+              ariaLabel="Download format"
+              value={settings.downloadFormat}
+              onChange={(next) => updateSettings({ downloadFormat: next })}
+              options={[
+                { value: 'pdf', label: 'PDF' },
+                { value: 'cbz', label: 'CBZ' },
+                { value: 'zip', label: 'ZIP' },
+              ]}
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* GROUP 3: DATA & BACKUP */}
+      <section aria-label="Data and Backup">
+        <SectionEyebrow>Data &amp; Backup</SectionEyebrow>
+        <div className="mt-3 flex flex-col gap-3.5">
+          <button
+            type="button"
+            onClick={() => {
+              exportLibraryBackup();
+              showToast('Library backup exported', { variant: 'success' });
+            }}
+            className="group flex w-full items-center justify-between border-none bg-transparent py-1 text-left transition-opacity active:opacity-75"
+          >
+            <span className="flex items-center gap-3">
+              <Download size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
+              <span
+                className="text-[14.5px] font-semibold"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                Export Library Backup
+              </span>
+            </span>
+            <span
+              className="inline-flex items-center gap-1 text-[12.5px] font-semibold"
+              style={{ color: '#C88A55' }}
+            >
+              <span>JSON</span>
+              <ChevronRight size={15} strokeWidth={2.1} aria-hidden="true" />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => importInputRef.current?.click()}
+            className="group flex w-full items-center justify-between border-none bg-transparent py-1 text-left transition-opacity active:opacity-75"
+          >
+            <span className="flex items-center gap-3">
+              <Upload size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
+              <span
+                className="text-[14.5px] font-semibold"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                Import Backup
+              </span>
+            </span>
+            <span
+              className="inline-flex items-center gap-1 text-[12.5px] font-semibold"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <span>Restore</span>
+              <ChevronRight size={15} strokeWidth={2.1} aria-hidden="true" />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsClearHistoryOpen(true)}
+            className="group flex w-full items-center justify-between border-none bg-transparent py-1 text-left transition-opacity active:opacity-75"
+          >
+            <span className="flex items-center gap-3">
+              <Trash2 size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
+              <span
+                className="text-[14.5px] font-semibold"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                Clear Reading History
+              </span>
+            </span>
+            <span
+              className="inline-flex items-center gap-1 text-[12.5px] font-semibold"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <span>Clear</span>
+              <ChevronRight size={15} strokeWidth={2.1} aria-hidden="true" />
+            </span>
+          </button>
+        </div>
+      </section>
+
+      {/* GROUP 4: ACCOUNT (Guest-aware, hairline-free) */}
+      <section aria-label="Account">
+        <SectionEyebrow>Account</SectionEyebrow>
+        {isGuest || !currentUser ? (
+          <div className="mt-3 flex items-center justify-between gap-3 py-1">
+            <div className="flex min-w-0 items-center gap-3">
+              <User size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
+              <div className="min-w-0">
+                <p
+                  className="truncate text-[14.5px] font-semibold leading-[1.25]"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  Not signed in
+                </p>
+                <p
+                  className="text-[12px]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  Settings sync once you sign in
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => openAuth('signin')}
+              className="koma-auth-primary-btn inline-flex h-[36px] shrink-0 items-center justify-center rounded-full border-none px-4 text-[12.5px] font-bold"
+            >
+              Sign In
+            </button>
+          </div>
+        ) : (
+          <div className="mt-3 flex flex-col gap-3.5">
+            <button
+              type="button"
+              onClick={() => setIsEditProfileOpen(true)}
+              className="group flex w-full items-center justify-between border-none bg-transparent py-1 text-left transition-opacity active:opacity-75"
+            >
+              <span className="flex items-center gap-3">
+                <UserCircle2 size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
+                <span
+                  className="text-[14.5px] font-semibold"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  Edit Profile &amp; Banner
+                </span>
+              </span>
+              <ChevronRight
+                size={16}
+                strokeWidth={2}
+                className="transition-transform group-hover:translate-x-[3px] group-hover:text-[#C88A55]"
+                style={{ color: 'var(--text-muted)' }}
+                aria-hidden="true"
+              />
+            </button>
+
+            <div className="flex items-center justify-between gap-3 py-1">
+              <span className="flex items-center gap-3">
+                <User size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
+                <span
+                  className="text-[14.5px] font-semibold"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  Account
+                </span>
+              </span>
+              <span
+                className="inline-flex max-w-[210px] items-center gap-1.5 truncate text-[12.5px] font-medium"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                {currentUser.provider === 'google' ? (
+                  <>
+                    <GoogleMark size={13} />
+                    <span>Google Connected</span>
+                  </>
+                ) : (
+                  <span className="truncate">{currentUser.email}</span>
+                )}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsSignOutOpen(true)}
+              className="mt-2 h-[46px] w-full rounded-full text-[14px] font-semibold transition-colors hover:bg-[rgba(217,107,94,0.08)] hover:border-[rgba(217,107,94,0.45)] active:scale-[0.985]"
+              style={{
+                backgroundColor: 'transparent',
+                border: '1px solid var(--border-strong)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              Sign Out
+            </button>
+          </div>
+        )}
+      </section>
+
+      <ProfileColophonFooter />
+    </div>
+  );
+
+  // Logged-Out Guest State: Two-Option Gate (Sign In + Settings) OR Dedicated Guest Settings View
   if (!currentUser) {
+    if (isGuestSettingsOpen) {
+      return (
+        <div
+          className="koma-page-enter koma-explore-safe-pb relative min-h-dvh w-full overflow-x-clip lg:pt-[64px]"
+          style={{ backgroundColor: 'var(--bg-canvas)' }}
+        >
+          {/* Sticky minimal top header with circular frosted Back button + bold Settings title */}
+          <header
+            className="sticky top-0 z-30 w-full lg:top-[64px]"
+            style={{
+              paddingTop: 'env(safe-area-inset-top)',
+              backgroundColor: 'color-mix(in srgb, var(--bg-canvas) 88%, transparent)',
+              backdropFilter: 'blur(18px) saturate(140%)',
+              WebkitBackdropFilter: 'blur(18px) saturate(140%)',
+            }}
+          >
+            <div className="mx-auto flex h-[56px] w-full max-w-[660px] items-center gap-3 px-[18px] lg:px-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsGuestSettingsOpen(false);
+                  window.scrollTo({ top: 0, behavior: 'instant' });
+                }}
+                aria-label="Back to profile"
+                className="inline-flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-full border-none transition-transform hover:opacity-85 active:scale-[0.94]"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  color: 'var(--text-primary)',
+                  boxShadow: 'var(--shadow-card)',
+                }}
+              >
+                <ArrowLeft size={17} strokeWidth={2.2} aria-hidden="true" />
+              </button>
+
+              <h1
+                className="truncate text-[19px] font-extrabold leading-none tracking-[-0.025em]"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                Settings
+              </h1>
+            </div>
+          </header>
+
+          <div className="mx-auto w-full max-w-[660px] px-[18px] pb-6 pt-3 lg:px-0 lg:pt-5">
+            {renderSettingsContent(true)}
+          </div>
+
+          <ClearHistoryModal
+            open={isClearHistoryOpen}
+            onCancel={() => setIsClearHistoryOpen(false)}
+            onConfirm={handleConfirmClearHistory}
+          />
+        </div>
+      );
+    }
+
     return (
       <div
         className="koma-page-enter koma-explore-safe-pb relative min-h-dvh w-full overflow-x-clip"
@@ -529,15 +987,19 @@ export function ProfilePage() {
             </button>
             <button
               type="button"
-              onClick={() => openAuth('signup')}
-              className="h-[48px] w-full rounded-full text-[14px] font-semibold transition-colors hover:bg-[var(--bg-subtle)] active:scale-[0.985]"
+              onClick={() => {
+                setIsGuestSettingsOpen(true);
+                window.scrollTo({ top: 0, behavior: 'instant' });
+              }}
+              className="inline-flex h-[48px] w-full items-center justify-center gap-2 rounded-full text-[14px] font-semibold transition-colors hover:bg-[var(--bg-subtle)] active:scale-[0.985]"
               style={{
                 backgroundColor: 'transparent',
                 border: '1px solid var(--border-strong)',
                 color: 'var(--text-primary)',
               }}
             >
-              Create Account
+              <Settings size={16} strokeWidth={1.9} aria-hidden="true" />
+              <span>Settings</span>
             </button>
           </div>
         </div>
@@ -547,7 +1009,7 @@ export function ProfilePage() {
 
   const initials = getUserInitials(currentUser.name);
   const joinedYear = getJoinedYear(currentUser.joinedAt);
-  const defaultBanner = komaApi.getDefaultProfileBanner();
+  const defaultBanner = presets.defaultProfileBanner;
   const bannerSrc = currentUser.banner || defaultBanner;
   const displayBio = currentUser.bio.trim();
 
@@ -556,8 +1018,11 @@ export function ProfilePage() {
     if (!isDesktopSidebar) {
       return (
         <div className="relative">
-          {/* Compact Seamless Banner (122px, NO top-left back arrow!) */}
-          <div className="relative h-[122px] w-full overflow-hidden">
+          {/* Compact Seamless Banner (safe-area-aware height, ZERO top-left back arrow!) */}
+          <div
+            className="relative w-full overflow-hidden"
+            style={{ height: 'calc(124px + env(safe-area-inset-top))' }}
+          >
             {bannerSrc ? (
               <img
                 src={bannerSrc}
@@ -769,7 +1234,7 @@ export function ProfilePage() {
           </button>
 
           <h1
-            className="mt-3 text-[21px] font-extrabold leading-[1.2] tracking-[-0.02em]"
+            className="mt-3 max-w-full truncate text-[21px] font-extrabold leading-[1.2] tracking-[-0.02em]"
             style={{ color: 'var(--text-primary)' }}
           >
             {currentUser.name}
@@ -1180,335 +1645,6 @@ export function ProfilePage() {
     </div>
   );
 
-  // TAB 2 — SETTINGS (100% REAL FUNCTIONAL CONTROLS — ZERO boxes, ZERO hairlines!)
-  const renderSettingsTab = () => (
-    <div
-      key="tab-settings"
-      className="koma-tab-settle flex flex-col gap-[24px] px-[18px] lg:px-0"
-    >
-      {/* Hidden Import Backup File Input */}
-      <input
-        ref={importInputRef}
-        type="file"
-        accept="application/json,.json"
-        onChange={handleImportFile}
-        className="hidden"
-        aria-hidden="true"
-      />
-
-      {/* GROUP 1: APPEARANCE */}
-      <section aria-label="Appearance">
-        <SectionEyebrow>Appearance</SectionEyebrow>
-        <div className="mt-3 flex flex-col gap-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              {theme === 'dark' ? (
-                <Moon size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
-              ) : (
-                <Sun size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
-              )}
-              <span
-                className="truncate text-[14.5px] font-semibold"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                Theme
-              </span>
-            </div>
-            <CompactSegmentedPill<'light' | 'dark'>
-              ariaLabel="App theme"
-              value={settings.theme}
-              onChange={(next) => {
-                if (next !== theme) toggleTheme();
-                updateSettings({ theme: next });
-              }}
-              options={[
-                { value: 'light', label: 'Light' },
-                { value: 'dark', label: 'Dark' },
-              ]}
-            />
-          </div>
-
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <PanelBottom size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
-              <div className="min-w-0">
-                <p
-                  className="truncate text-[14.5px] font-semibold leading-[1.25]"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  Auto-Hide Bottom Dock
-                </p>
-                <p
-                  className="text-[12px]"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  Tuck dock away while scrolling down
-                </p>
-              </div>
-            </div>
-            <ToggleSwitch
-              label="Auto-Hide Bottom Dock"
-              checked={settings.autoHideDock}
-              onChange={() =>
-                updateSettings({ autoHideDock: !settings.autoHideDock })
-              }
-            />
-          </div>
-
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <Sparkles size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
-              <div className="min-w-0">
-                <p
-                  className="truncate text-[14.5px] font-semibold leading-[1.25]"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  Reduced Motion
-                </p>
-                <p
-                  className="text-[12px]"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  Pause drifting walls and subtle motion
-                </p>
-              </div>
-            </div>
-            <ToggleSwitch
-              label="Reduced Motion"
-              checked={settings.reducedMotion}
-              onChange={() =>
-                updateSettings({ reducedMotion: !settings.reducedMotion })
-              }
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* GROUP 2: READER & NEWS */}
-      <section aria-label="Reader and News">
-        <SectionEyebrow>Reader & News</SectionEyebrow>
-        <div className="mt-3 flex flex-col gap-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <BookOpen size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
-              <span
-                className="truncate text-[14.5px] font-semibold"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                Default Reading Mode
-              </span>
-            </div>
-            <CompactSegmentedPill<DefaultReadingMode>
-              ariaLabel="Default reading mode"
-              value={settings.defaultReadingMode}
-              onChange={(next) => updateSettings({ defaultReadingMode: next })}
-              options={[
-                { value: 'vertical', label: 'Vertical' },
-                { value: 'paged', label: 'Paged' },
-              ]}
-            />
-          </div>
-
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <Type size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
-              <span
-                className="truncate text-[14.5px] font-semibold"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                Article Font Size
-              </span>
-            </div>
-            <CompactSegmentedPill<ArticleFontScale>
-              ariaLabel="Article font size"
-              value={settings.articleFontSize}
-              onChange={(next) => updateSettings({ articleFontSize: next })}
-              options={[
-                { value: 'sm', label: 'S' },
-                { value: 'md', label: 'M' },
-                { value: 'lg', label: 'L' },
-              ]}
-            />
-          </div>
-
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <Bell size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
-              <div className="min-w-0">
-                <p
-                  className="truncate text-[14.5px] font-semibold leading-[1.25]"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  Chapter & News Badges
-                </p>
-                <p
-                  className="text-[12px]"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  Show indicator dot on Updates tab
-                </p>
-              </div>
-            </div>
-            <ToggleSwitch
-              label="Chapter and News Badges"
-              checked={settings.showUpdateBadges}
-              onChange={() =>
-                updateSettings({ showUpdateBadges: !settings.showUpdateBadges })
-              }
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* GROUP 3: DATA & BACKUP */}
-      <section aria-label="Data and Backup">
-        <SectionEyebrow>Data & Backup</SectionEyebrow>
-        <div className="mt-3 flex flex-col gap-3.5">
-          <button
-            type="button"
-            onClick={() => {
-              exportLibraryBackup();
-              showToast('Library backup exported', { variant: 'success' });
-            }}
-            className="group flex w-full items-center justify-between border-none bg-transparent py-1 text-left transition-opacity active:opacity-75"
-          >
-            <span className="flex items-center gap-3">
-              <Download size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
-              <span
-                className="text-[14.5px] font-semibold"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                Export Library Backup
-              </span>
-            </span>
-            <span
-              className="inline-flex items-center gap-1 text-[12.5px] font-semibold"
-              style={{ color: '#C88A55' }}
-            >
-              <span>JSON</span>
-              <ChevronRight size={15} strokeWidth={2.1} aria-hidden="true" />
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => importInputRef.current?.click()}
-            className="group flex w-full items-center justify-between border-none bg-transparent py-1 text-left transition-opacity active:opacity-75"
-          >
-            <span className="flex items-center gap-3">
-              <Upload size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
-              <span
-                className="text-[14.5px] font-semibold"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                Import Backup
-              </span>
-            </span>
-            <span
-              className="inline-flex items-center gap-1 text-[12.5px] font-semibold"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              <span>Restore</span>
-              <ChevronRight size={15} strokeWidth={2.1} aria-hidden="true" />
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsClearHistoryOpen(true)}
-            className="group flex w-full items-center justify-between border-none bg-transparent py-1 text-left transition-opacity active:opacity-75"
-          >
-            <span className="flex items-center gap-3">
-              <Trash2 size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
-              <span
-                className="text-[14.5px] font-semibold"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                Clear Reading History
-              </span>
-            </span>
-            <span
-              className="inline-flex items-center gap-1 text-[12.5px] font-semibold"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              <span>Clear</span>
-              <ChevronRight size={15} strokeWidth={2.1} aria-hidden="true" />
-            </span>
-          </button>
-        </div>
-      </section>
-
-      {/* GROUP 4: ACCOUNT */}
-      <section aria-label="Account">
-        <SectionEyebrow>Account</SectionEyebrow>
-        <div className="mt-3 flex flex-col gap-3.5">
-          <button
-            type="button"
-            onClick={() => setIsEditProfileOpen(true)}
-            className="group flex w-full items-center justify-between border-none bg-transparent py-1 text-left transition-opacity active:opacity-75"
-          >
-            <span className="flex items-center gap-3">
-              <UserCircle2 size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
-              <span
-                className="text-[14.5px] font-semibold"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                Edit Profile & Banner
-              </span>
-            </span>
-            <ChevronRight
-              size={16}
-              strokeWidth={2}
-              className="transition-transform group-hover:translate-x-[3px] group-hover:text-[#C88A55]"
-              style={{ color: 'var(--text-muted)' }}
-              aria-hidden="true"
-            />
-          </button>
-
-          <div className="flex items-center justify-between gap-3 py-1">
-            <span className="flex items-center gap-3">
-              <User size={18} strokeWidth={1.8} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
-              <span
-                className="text-[14.5px] font-semibold"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                Account
-              </span>
-            </span>
-            <span
-              className="inline-flex max-w-[210px] items-center gap-1.5 truncate text-[12.5px] font-medium"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              {currentUser.provider === 'google' ? (
-                <>
-                  <GoogleMark size={13} />
-                  <span>Google Connected</span>
-                </>
-              ) : (
-                <span className="truncate">{currentUser.email}</span>
-              )}
-            </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setIsSignOutOpen(true)}
-            className="mt-2 h-[46px] w-full rounded-full text-[14px] font-semibold transition-colors hover:bg-[rgba(217,107,94,0.08)] hover:border-[rgba(217,107,94,0.45)] active:scale-[0.985]"
-            style={{
-              backgroundColor: 'transparent',
-              border: '1px solid var(--border-strong)',
-              color: 'var(--text-primary)',
-            }}
-          >
-            Sign Out
-          </button>
-        </div>
-      </section>
-
-      <ProfileColophonFooter />
-    </div>
-  );
-
   return (
     <div
       className="koma-page-enter relative min-h-dvh w-full overflow-x-clip pb-[84px] lg:pb-12"
@@ -1518,7 +1654,7 @@ export function ProfilePage() {
       <div className="lg:hidden">
         {renderIdentityBlock(false)}
         {renderSegmentedTabs(false)}
-        {activeTab === 'profile' ? renderProfileTab() : renderSettingsTab()}
+        {activeTab === 'profile' ? renderProfileTab() : renderSettingsContent(false)}
       </div>
 
       {/* DESKTOP (>= 1024px) — Refined 2-Column Editorial Studio */}
@@ -1528,7 +1664,7 @@ export function ProfilePage() {
         </aside>
         <div className="min-w-0 max-w-[660px] pt-2">
           {renderSegmentedTabs(true)}
-          {activeTab === 'profile' ? renderProfileTab() : renderSettingsTab()}
+          {activeTab === 'profile' ? renderProfileTab() : renderSettingsContent(false)}
         </div>
       </div>
 

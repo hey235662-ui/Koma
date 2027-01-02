@@ -1,6 +1,5 @@
 import { AtSign, ChevronUp, Heart, Mail, MapPin, Share2 } from 'lucide-react';
 import { useKoma } from '../../context/KomaContext';
-import { KOMA_CONTACT_EMAIL, KOMA_SOCIAL_HANDLE } from '../../data/editorialPages';
 import { useRevealOnce } from '../../hooks/useRevealOnce';
 import type { ExploreGenre } from '../../types/manga';
 import { BrandLogo } from '../common/BrandLogo';
@@ -88,25 +87,42 @@ function DiscordSocialIcon() {
 export function Footer() {
   const {
     navigateTo,
+    openDownloadApp,
     openExploreShelfConcept,
     openExploreGenreConcept,
     openLegalSupportPage,
     showToast,
+    footerData,
   } = useKoma();
   const { ref, isVisible } = useRevealOnce<HTMLElement>(0.08);
+
+  const contactEmail = footerData?.contactEmail ?? '';
+  const socialHandle = footerData?.socialHandle ?? '';
+  const tagline =
+    footerData?.tagline ?? 'Stories curated for quiet focus and daily reading.';
+  const locationLabel =
+    footerData?.locationLabel ?? 'Shibuya Digital Commons, Tokyo';
+  const policyNote =
+    footerData?.policyNote ??
+    'Koma is designed as a calm, ad-light reading space that keeps every chapter free of visual clutter. We respect original creators and respond promptly to verified copyright or takedown requests.';
+  const appPromoTitle = footerData?.appPromoTitle ?? 'Koma for Android';
+  const appPromoSubtitle =
+    footerData?.appPromoSubtitle ?? 'Offline reading · Zero ads';
 
   const handleScrollTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleCopyEmail = async () => {
-    await copyToClipboardSafely(KOMA_CONTACT_EMAIL);
-    showToast(`Email copied: ${KOMA_CONTACT_EMAIL}`, { variant: 'saved' });
+    if (!contactEmail) return;
+    await copyToClipboardSafely(contactEmail);
+    showToast(`Email copied: ${contactEmail}`, { variant: 'saved' });
   };
 
   const handleCopyHandle = async () => {
-    await copyToClipboardSafely(KOMA_SOCIAL_HANDLE);
-    showToast(`Handle ${KOMA_SOCIAL_HANDLE} copied`, { variant: 'saved' });
+    if (!socialHandle) return;
+    await copyToClipboardSafely(socialHandle);
+    showToast(`Handle ${socialHandle} copied`, { variant: 'saved' });
   };
 
   const handleShareKoma = async () => {
@@ -171,39 +187,37 @@ export function Footer() {
     },
   ];
 
-  const supportLinks: Array<{ label: string; onClick: () => void }> = [
-    {
-      label: 'Help Center',
-      onClick: () => openLegalSupportPage('help'),
-    },
-    {
-      label: 'Request Manga',
-      onClick: () => openLegalSupportPage('request'),
-    },
-    {
-      label: 'Report Issue',
-      onClick: () => openLegalSupportPage('report'),
-    },
-    {
-      label: 'FAQs',
-      onClick: () => openLegalSupportPage('help', { scrollToFaq: true }),
-    },
-  ];
+  const supportLinks: Array<{ label: string; onClick: () => void }> = (
+    footerData?.supportLinks?.length
+      ? footerData.supportLinks
+      : [
+          { label: 'Help Center', pageId: 'help' as const },
+          { label: 'Request Manga', pageId: 'request' as const },
+          { label: 'Report Issue', pageId: 'report' as const },
+          { label: 'FAQs', pageId: 'faq' as const },
+        ]
+  ).map((item) => ({
+    label: item.label,
+    onClick: () =>
+      openLegalSupportPage(
+        item.pageId,
+        item.pageId === 'faq' ? { scrollToFaq: true } : undefined
+      ),
+  }));
 
-  const legalLinks: Array<{ label: string; onClick: () => void }> = [
-    {
-      label: 'Privacy Policy',
-      onClick: () => openLegalSupportPage('privacy'),
-    },
-    {
-      label: 'Terms of Service',
-      onClick: () => openLegalSupportPage('terms'),
-    },
-    {
-      label: 'DMCA & Copyright',
-      onClick: () => openLegalSupportPage('dmca'),
-    },
-  ];
+  const legalLinks: Array<{ label: string; onClick: () => void }> = (
+    footerData?.legalLinks?.length
+      ? footerData.legalLinks
+      : [
+          { label: 'About', pageId: 'about' as const },
+          { label: 'Privacy Policy', pageId: 'privacy' as const },
+          { label: 'Terms of Service', pageId: 'terms' as const },
+          { label: 'DMCA & Copyright', pageId: 'dmca' as const },
+        ]
+  ).map((item) => ({
+    label: item.label,
+    onClick: () => openLegalSupportPage(item.pageId),
+  }));
 
   return (
     <footer
@@ -234,7 +248,7 @@ export function Footer() {
           <div className="min-w-0">
             <BrandLogo tone="light-on-dark" size="footer" />
             <p className="mt-3 max-w-[280px] text-[13.5px] leading-[1.55] text-[#9E9B95]">
-              Stories curated for quiet focus and daily reading.
+              {tagline}
             </p>
 
             <ul className="mt-5 space-y-2.5 text-[13px] text-[#A8A59F]">
@@ -245,42 +259,46 @@ export function Footer() {
                   className="shrink-0 text-[#C88A55]"
                   aria-hidden="true"
                 />
-                <span>Shibuya Digital Commons, Tokyo</span>
+                <span>{locationLabel}</span>
               </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={handleCopyEmail}
-                  className="group flex items-center gap-2.5 border-none bg-transparent p-0 text-left text-[13px] text-[#A8A59F] transition-colors hover:text-white active:opacity-80"
-                >
-                  <Mail
-                    size={14}
-                    strokeWidth={1.75}
-                    className="shrink-0 text-[#C88A55]"
-                    aria-hidden="true"
-                  />
-                  <span className="transition-colors group-hover:text-[#F5F4F1]">
-                    {KOMA_CONTACT_EMAIL}
-                  </span>
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={handleCopyHandle}
-                  className="group flex items-center gap-2.5 border-none bg-transparent p-0 text-left text-[13px] text-[#A8A59F] transition-colors hover:text-white active:opacity-80"
-                >
-                  <AtSign
-                    size={14}
-                    strokeWidth={1.75}
-                    className="shrink-0 text-[#C88A55]"
-                    aria-hidden="true"
-                  />
-                  <span className="transition-colors group-hover:text-[#F5F4F1]">
-                    {KOMA_SOCIAL_HANDLE}
-                  </span>
-                </button>
-              </li>
+              {contactEmail && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={handleCopyEmail}
+                    className="group flex items-center gap-2.5 border-none bg-transparent p-0 text-left text-[13px] text-[#A8A59F] transition-colors hover:text-white active:opacity-80"
+                  >
+                    <Mail
+                      size={14}
+                      strokeWidth={1.75}
+                      className="shrink-0 text-[#C88A55]"
+                      aria-hidden="true"
+                    />
+                    <span className="transition-colors group-hover:text-[#F5F4F1]">
+                      {contactEmail}
+                    </span>
+                  </button>
+                </li>
+              )}
+              {socialHandle && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={handleCopyHandle}
+                    className="group flex items-center gap-2.5 border-none bg-transparent p-0 text-left text-[13px] text-[#A8A59F] transition-colors hover:text-white active:opacity-80"
+                  >
+                    <AtSign
+                      size={14}
+                      strokeWidth={1.75}
+                      className="shrink-0 text-[#C88A55]"
+                      aria-hidden="true"
+                    />
+                    <span className="transition-colors group-hover:text-[#F5F4F1]">
+                      {socialHandle}
+                    </span>
+                  </button>
+                </li>
+              )}
             </ul>
 
             <div className="mt-5 flex items-center gap-2.5">
@@ -414,17 +432,66 @@ export function Footer() {
               READING &amp; CONTENT POLICY
             </h3>
             <p className="mt-3 text-[13px] font-normal leading-[1.6] text-[#9E9B95]">
-              Koma is designed as a calm, ad-light reading space that keeps
-              every chapter free of visual clutter. We respect original creators
-              and respond promptly to verified copyright or takedown requests.
-              Your bookmarks and theme preferences stay lightweight and private
-              without invasive cross-site tracking.
+              {policyNote}
             </p>
           </div>
         </div>
 
+        {/* 4B. Sleek Open-Canvas Editorial Android Promo Strip */}
+        <div
+          className="mt-10 flex flex-row items-center justify-between gap-3 rounded-[18px] px-4 py-3.5 sm:px-5"
+          style={{
+            background:
+              'linear-gradient(90deg, rgba(200, 138, 85, 0.11) 0%, rgba(200, 138, 85, 0.03) 65%, transparent 100%)',
+          }}
+        >
+          <div className="flex min-w-0 items-center gap-3.5">
+            <span
+              aria-hidden="true"
+              className="inline-flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-[12px]"
+              style={{
+                background: 'linear-gradient(145deg, #211F1D 0%, #121211 100%)',
+                boxShadow: '0 8px 18px -8px rgba(200, 138, 85, 0.45)',
+              }}
+            >
+              <svg width="19" height="19" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path
+                  d="M4.2 2.8V11.2M10.1 2.8L4.9 7.1L10.3 11.2"
+                  stroke="#C88A55"
+                  strokeWidth="1.85"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </span>
+
+            <div className="min-w-0">
+              <p className="truncate text-[14.5px] font-extrabold leading-[1.25] tracking-[-0.015em] text-[#F7F6F3]">
+                {appPromoTitle}
+              </p>
+              <p className="mt-0.5 truncate text-[12px] leading-[1.35] text-[#9E9B95]">
+                {appPromoSubtitle}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={openDownloadApp}
+            className="inline-flex h-[36px] shrink-0 items-center justify-center gap-1.5 rounded-full border-none px-4 text-[12.5px] font-bold whitespace-nowrap transition-colors hover:bg-[#B87A45] active:scale-[0.97]"
+            style={{
+              backgroundColor: '#C88A55',
+              color: '#141413',
+              boxShadow: '0 8px 20px -10px rgba(200, 138, 85, 0.5)',
+            }}
+          >
+            <span>Get App</span>
+            <span aria-hidden="true">→</span>
+          </button>
+        </div>
+
         {/* 5. Centered Bottom Block (2027 · NO Admin Portal · NO Hairline · Back-to-Top · Signature End-Mark) */}
-        <div className="mt-12 flex flex-col items-center gap-3.5 pt-2 text-center">
+        <div className="mt-10 flex flex-col items-center gap-3.5 pt-2 text-center">
           <p className="text-[12.5px] text-[#8E8B85]">
             © 2027 Koma. All rights reserved.
           </p>
@@ -507,7 +574,7 @@ export function Footer() {
               </span>
             </div>
             <p className="mt-1.5 text-[11px] leading-[1.4] text-[#78756F]">
-              Koma Reader · v2.4 · Local-first archive
+              Koma Reader · v2.4 · Cloud-synced archive
             </p>
           </div>
         </div>

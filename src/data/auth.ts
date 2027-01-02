@@ -1,3 +1,5 @@
+import type { ThemeMode } from '../types/manga';
+
 export type AuthProvider = 'email' | 'google';
 
 export interface KomaUser {
@@ -10,6 +12,7 @@ export interface KomaUser {
   bio: string;
   provider: AuthProvider;
   joinedAt: string;
+  theme?: ThemeMode;
 }
 
 export interface StoredAccount extends KomaUser {
@@ -42,15 +45,11 @@ export type AuthOperationResult =
       duplicateEmail?: boolean;
     };
 
-export const AUTH_USER_STORAGE_KEY = 'koma_auth_user';
-export const ACCOUNTS_STORAGE_KEY = 'koma_accounts';
-
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /**
- * Deterministic salted hash for client-side localStorage accounts.
- * Avoids storing raw password strings in localStorage while staying
- * synchronous and pure for browser + Node unit tests.
+ * Deterministic salted hash helper for account credentials.
+ * Keeps credential checks pure across browser and Node unit tests.
  */
 export function hashPassword(password: string, salt = 'koma.v1'): string {
   const input = `${salt}:${password}`;
@@ -86,14 +85,11 @@ export function generateUsername(fullName: string): string {
     .toLowerCase()
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9\s_-]+/g, '')
-    .replace(/[\s-]+/g, '_')
-    .replace(/_+/g, '_')
-    .replace(/^_+|_+$/g, '');
+    .replace(/[^a-z0-9]+/g, '');
   if (!cleaned) {
-    return 'koma_reader';
+    return 'komareader';
   }
-  return cleaned.slice(0, 24).replace(/_+$/g, '') || 'koma_reader';
+  return cleaned.slice(0, 24) || 'komareader';
 }
 
 export function getFirstName(fullName: string): string {
@@ -141,7 +137,6 @@ export function toPublicUser(account: StoredAccount): KomaUser {
 
 export const DEFAULT_USER_BIO = 'Late-night manga reader & collector.';
 
-
 function isValidUserShape(value: unknown): value is KomaUser {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as Record<string, unknown>;
@@ -176,6 +171,7 @@ export function parseStoredAccounts(raw: string | null): StoredAccount[] | null 
         bio: typeof item.bio === 'string' ? item.bio : '',
         provider: item.provider,
         joinedAt: item.joinedAt,
+        theme: item.theme === 'light' || item.theme === 'dark' ? item.theme : undefined,
         passwordHash: item.passwordHash,
       }));
   } catch {
@@ -198,29 +194,35 @@ export function parseActiveUser(raw: string | null): KomaUser | null {
       bio: typeof parsed.bio === 'string' ? parsed.bio : '',
       provider: parsed.provider,
       joinedAt: parsed.joinedAt,
+      theme: parsed.theme === 'light' || parsed.theme === 'dark' ? parsed.theme : undefined,
     };
   } catch {
     return null;
   }
 }
 
-function buildUniqueUsername(
+export function buildUniqueUsername(
   fullName: string,
-  accounts: StoredAccount[]
+  accounts: ReadonlyArray<Pick<KomaUser, 'username'>>
 ): string {
   const base = generateUsername(fullName);
   const taken = new Set(accounts.map((acc) => acc.username.toLowerCase()));
   if (!taken.has(base)) return base;
   let suffix = 2;
-  while (taken.has(`${base}_${suffix}`)) {
+  const candidate = (num: number) => {
+    const suffixText = String(num);
+    const maxBase = Math.max(1, 24 - suffixText.length);
+    return `${base.slice(0, maxBase)}${suffixText}`;
+  };
+  while (taken.has(candidate(suffix))) {
     suffix += 1;
   }
-  return `${base}_${suffix}`;
+  return candidate(suffix);
 }
 
 export function registerAccount(
   accounts: StoredAccount[],
-  input: { name: string; email: string; password: string },
+  input: { name: string; email: string; password: string; theme?: ThemeMode },
   nowIso = new Date().toISOString(),
   idOverride?: string
 ): AuthOperationResult {
@@ -271,6 +273,7 @@ export function registerAccount(
     bio: 'Building a quiet personal manga archive on Koma.',
     provider: 'email',
     joinedAt: nowIso,
+    ...(input.theme ? { theme: input.theme } : {}),
     passwordHash: hashPassword(password, email),
   };
 
@@ -355,7 +358,7 @@ export function deriveNameFromEmail(email: string): string {
 
 export function signInWithGoogleAccount(
   accounts: StoredAccount[],
-  input: { name?: string; email: string },
+  input: { name?: string; email: string; theme?: ThemeMode },
   nowIso = new Date().toISOString(),
   idOverride?: string
 ): AuthOperationResult {
@@ -394,6 +397,7 @@ export function signInWithGoogleAccount(
     bio: 'Building a quiet personal manga archive on Koma.',
     provider: 'google',
     joinedAt: nowIso,
+    ...(input.theme ? { theme: input.theme } : {}),
     passwordHash: '',
   };
 
@@ -411,18 +415,17 @@ export function sanitizeUsernameInput(raw: string): string {
     .toLowerCase()
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9_-]+/g, '_')
-    .replace(/_+/g, '_')
-    .replace(/^_+|_+$/g, '')
+    .replace(/[^a-z0-9]+/g, '')
     .slice(0, 24);
 }
 
 export interface UpdateProfilePatch {
-  name: string;
-  username: string;
-  bio: string;
+  name?: string;
+  username?: string;
+  bio?: string;
   avatar?: string;
   banner?: string;
+  theme?: ThemeMode;
 }
 
 export function updateUserAccount(
@@ -432,7 +435,7 @@ export function updateUserAccount(
 ):
   | { ok: true; user: KomaUser; nextAccounts: StoredAccount[] }
   | { ok: false; field: 'name' | 'username'; error: string } {
-  const cleanName = patch.name.trim();
+  const cleanName = patch.name !== undefined ? patch.name.trim() : currentUser.name;
   if (cleanName.length < 2) {
     return {
       ok: false,
@@ -441,7 +444,10 @@ export function updateUserAccount(
     };
   }
 
-  const cleanUsername = sanitizeUsernameInput(patch.username);
+  const cleanUsername =
+    patch.username !== undefined
+      ? sanitizeUsernameInput(patch.username)
+      : sanitizeUsernameInput(currentUser.username) || 'komareader';
   if (cleanUsername.length < 2) {
     return {
       ok: false,
@@ -463,14 +469,22 @@ export function updateUserAccount(
     };
   }
 
-  const cleanBio = patch.bio.trim().slice(0, 90);
+  const cleanBio =
+    patch.bio !== undefined ? patch.bio.trim().slice(0, 90) : currentUser.bio;
+  const nextAvatar =
+    patch.avatar !== undefined ? patch.avatar || undefined : currentUser.avatar;
+  const nextBanner =
+    patch.banner !== undefined ? patch.banner || undefined : currentUser.banner;
+  const nextTheme = patch.theme !== undefined ? patch.theme : currentUser.theme;
+
   const updatedUser: KomaUser = {
     ...currentUser,
     name: cleanName,
     username: cleanUsername,
     bio: cleanBio,
-    avatar: patch.avatar || undefined,
-    banner: patch.banner || undefined,
+    avatar: nextAvatar,
+    banner: nextBanner,
+    ...(nextTheme ? { theme: nextTheme } : {}),
   };
 
   let foundInAccounts = false;

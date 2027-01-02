@@ -21,7 +21,6 @@ import {
   Settings,
 } from 'lucide-react';
 import { useKoma } from '../../context/KomaContext';
-import { komaApi } from '../../services/komaApi';
 import type {
   MangaChapter,
   MangaSeriesDetail,
@@ -57,6 +56,7 @@ export function MangaReaderPage({
 }: MangaReaderPageProps) {
   const {
     catalog,
+    heroSlides,
     savedIds,
     toggleSave,
     readerSettings,
@@ -75,10 +75,10 @@ export function MangaReaderPage({
   const pages = useMemo(
     () =>
       getChapterPages(detail, chapter, {
-        heroSlides: komaApi.getHeroSlides(),
+        heroSlides,
         catalog,
       }),
-    [detail, chapter, catalog]
+    [detail, chapter, heroSlides, catalog]
   );
   const totalPages = pages.length;
   const clampedInitialPage =
@@ -218,7 +218,7 @@ export function MangaReaderPage({
     };
   }, [detail.id, trackMangaVisit, trackMangaTime]);
 
-  // Sync live reading progress to context + localStorage
+  // Sync live reading progress to cloud context
   useEffect(() => {
     if (syncedChapterRef.current !== chapter.number) {
       syncedChapterRef.current = chapter.number;

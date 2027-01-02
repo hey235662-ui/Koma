@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   ArrowRight,
   Bookmark,
@@ -13,11 +13,29 @@ interface HeroCarouselProps {
   slides: HeroSlide[];
   savedIds: string[];
   onToggleSave: (id: string) => void;
-  onExploreClick: (slideId: string) => void;
+  onExploreClick: (slide: HeroSlide) => void;
 }
 
-const AUTO_ADVANCE_MS = 6500;
+const DEFAULT_AUTO_ADVANCE_MS = 6500;
+const MIN_AUTO_ADVANCE_MS = 2000;
+const MAX_AUTO_ADVANCE_MS = 30000;
 const SWIPE_THRESHOLD_PX = 42;
+
+export function shouldShowHeroSaveButton(slide?: HeroSlide): boolean {
+  if (!slide) return false;
+  return slide.sourceType !== 'custom';
+}
+
+export function resolveHeroDurationMs(slide?: HeroSlide): number {
+  const secs = slide?.autoSlideSeconds;
+  if (typeof secs === 'number' && Number.isFinite(secs) && secs > 0) {
+    return Math.max(
+      MIN_AUTO_ADVANCE_MS,
+      Math.min(MAX_AUTO_ADVANCE_MS, Math.round(secs * 1000))
+    );
+  }
+  return DEFAULT_AUTO_ADVANCE_MS;
+}
 
 export function HeroCarousel({
   slides,
@@ -32,16 +50,21 @@ export function HeroCarousel({
   const [loadedMap, setLoadedMap] = useState<Record<string, boolean>>({});
   const [popKey, setPopKey] = useState(0);
 
+  const total = slides.length;
+  const wrappedIndex = total > 0 ? wrapSlideIndex(activeIndex, total) : 0;
+  const activeSlide = total > 0 ? slides[wrappedIndex] : undefined;
+  const activeDurationMs = resolveHeroDurationMs(activeSlide);
+  const saveTargetId = activeSlide?.targetMangaId || activeSlide?.id || '';
+  const isSaved = saveTargetId ? savedIds.includes(saveTargetId) : false;
+  const showSaveButton = shouldShowHeroSaveButton(activeSlide);
+
   const pointerStartX = useRef<number | null>(null);
   const pointerDeltaX = useRef(0);
   const pauseTimerRef = useRef<number | null>(null);
   const advanceTimerRef = useRef<number | null>(null);
-  const remainingRef = useRef(AUTO_ADVANCE_MS);
+  const remainingRef = useRef(activeDurationMs);
   const startedAtRef = useRef(Date.now());
-
-  const total = slides.length;
-  const activeSlide = total > 0 ? slides[wrapSlideIndex(activeIndex, total)] : undefined;
-  const isSaved = activeSlide ? savedIds.includes(activeSlide.id) : false;
+  const prevCycleSignatureRef = useRef('');
 
   const clearTimers = useCallback(() => {
     if (advanceTimerRef.current !== null) {
@@ -62,7 +85,9 @@ export function HeroCarousel({
   const goToSlide = useCallback(
     (nextIndex: number, pauseTemporarily = true) => {
       clearTimers();
-      remainingRef.current = AUTO_ADVANCE_MS;
+      const targetSlide =
+        total > 0 ? slides[wrapSlideIndex(nextIndex, total)] : undefined;
+      remainingRef.current = resolveHeroDurationMs(targetSlide);
       startedAtRef.current = Date.now();
       setHasInteracted(true);
       setActiveIndex(wrapSlideIndex(nextIndex, total));
@@ -72,14 +97,20 @@ export function HeroCarousel({
         scheduleResume();
       }
     },
-    [clearTimers, scheduleResume, total]
+    [clearTimers, scheduleResume, slides, total]
   );
 
-  // Synced auto-advance timer honoring pause/resume seamlessly
+  // Synced auto-advance timer honoring pause/resume & per-slide Studio duration
   useEffect(() => {
     if (total <= 1) {
       return;
     }
+    const sig = `${wrappedIndex}:${cycleKey}:${activeDurationMs}`;
+    if (prevCycleSignatureRef.current !== sig) {
+      prevCycleSignatureRef.current = sig;
+      remainingRef.current = activeDurationMs;
+    }
+
     if (isPaused) {
       const elapsed = Date.now() - startedAtRef.current;
       remainingRef.current = Math.max(400, remainingRef.current - elapsed);
@@ -89,14 +120,15 @@ export function HeroCarousel({
 
     startedAtRef.current = Date.now();
     advanceTimerRef.current = window.setTimeout(() => {
-      remainingRef.current = AUTO_ADVANCE_MS;
+      const nextIdx = wrapSlideIndex(wrappedIndex + 1, total);
+      remainingRef.current = resolveHeroDurationMs(slides[nextIdx]);
       setHasInteracted(true);
-      setActiveIndex((prev) => wrapSlideIndex(prev + 1, total));
+      setActiveIndex(nextIdx);
       setCycleKey((k) => k + 1);
     }, remainingRef.current);
 
     return clearTimers;
-  }, [activeIndex, cycleKey, isPaused, total, clearTimers]);
+  }, [wrappedIndex, cycleKey, activeDurationMs, isPaused, total, slides, clearTimers]);
 
   useEffect(() => {
     return () => {
@@ -130,9 +162,9 @@ export function HeroCarousel({
 
     if (Math.abs(dx) >= SWIPE_THRESHOLD_PX) {
       if (dx < 0) {
-        goToSlide(activeIndex + 1, true);
+        goToSlide(wrappedIndex + 1, true);
       } else {
-        goToSlide(activeIndex - 1, true);
+        goToSlide(wrappedIndex - 1, true);
       }
     } else {
       scheduleResume();
@@ -140,11 +172,11 @@ export function HeroCarousel({
   };
 
   const handleToggleSaveClick = () => {
-    if (!activeSlide) return;
+    if (!activeSlide || !showSaveButton || !saveTargetId) return;
     if (!isSaved) {
       setPopKey((k) => k + 1);
     }
-    onToggleSave(activeSlide.id);
+    onToggleSave(saveTargetId);
   };
 
   const markLoaded = (id: string) => {
@@ -183,6 +215,12 @@ export function HeroCarousel({
     );
   }
 
+  const metaParts = [activeSlide.author, activeSlide.latestChapter]
+    .map((part) => part?.trim())
+    .filter((part): part is string => Boolean(part));
+  const hasRating = typeof activeSlide.rating === 'number' && activeSlide.rating > 0;
+  const ctaLabel = activeSlide.ctaLabel?.trim() || 'Explore';
+
   return (
     <section
       aria-label="Featured spotlight"
@@ -200,7 +238,7 @@ export function HeroCarousel({
     >
       {/* Dual Responsive Artwork Slides with 550ms Crossfade & Gentle Ken Burns */}
       {slides.map((slide, idx) => {
-        const isActive = idx === activeIndex;
+        const isActive = idx === wrappedIndex;
         const isLoaded = Boolean(loadedMap[slide.id]);
 
         return (
@@ -290,45 +328,69 @@ export function HeroCarousel({
                 {activeSlide.title}
               </h1>
 
-              <p
-                className={`mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] sm:text-[13px] font-medium text-[#E4E1DC] tabular-nums ${
-                  hasInteracted ? 'koma-hero-stagger' : ''
-                }`}
-                style={{ animationDelay: hasInteracted ? '90ms' : undefined }}
-              >
-                <span>{activeSlide.author}</span>
-                <span aria-hidden="true" className="text-white/45">
-                  ·
-                </span>
-                <span>{activeSlide.latestChapter}</span>
-                <span aria-hidden="true" className="text-white/45">
-                  ·
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <Star
-                    size={12}
-                    strokeWidth={2}
-                    fill="#C88A55"
-                    stroke="#C88A55"
-                    aria-hidden="true"
-                  />
-                  {activeSlide.rating.toFixed(1)}
-                </span>
-              </p>
+              {(metaParts.length > 0 || hasRating) && (
+                <p
+                  className={`mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] sm:text-[13px] font-medium text-[#E4E1DC] tabular-nums ${
+                    hasInteracted ? 'koma-hero-stagger' : ''
+                  }`}
+                  style={{ animationDelay: hasInteracted ? '90ms' : undefined }}
+                >
+                  {metaParts.map((part, idx) => (
+                    <span key={`${part}-${idx}`} className="inline-flex items-center gap-2">
+                      {idx > 0 && (
+                        <span aria-hidden="true" className="text-white/45">
+                          ·
+                        </span>
+                      )}
+                      <span>{part}</span>
+                    </span>
+                  ))}
+                  {hasRating && (
+                    <span className="inline-flex items-center gap-2">
+                      {metaParts.length > 0 && (
+                        <span aria-hidden="true" className="text-white/45">
+                          ·
+                        </span>
+                      )}
+                      <span className="inline-flex items-center gap-1">
+                        <Star
+                          size={12}
+                          strokeWidth={2}
+                          fill="#C88A55"
+                          stroke="#C88A55"
+                          aria-hidden="true"
+                        />
+                        {activeSlide.rating.toFixed(1)}
+                      </span>
+                    </span>
+                  )}
+                </p>
+              )}
+
+              {activeSlide.description && (
+                <p
+                  className={`mt-2 line-clamp-2 max-w-[46ch] text-[13px] leading-[1.45] text-[#DDDAD4] ${
+                    hasInteracted ? 'koma-hero-stagger' : ''
+                  }`}
+                  style={{ animationDelay: hasInteracted ? '110ms' : undefined }}
+                >
+                  {activeSlide.description}
+                </p>
+              )}
             </div>
 
-            {/* Exact Two Hero Buttons — Kept OUTSIDE transformed ancestors so backdrop-filter blur always renders */}
+            {/* Hero Actions — Hide Save/Bookmark for custom banners */}
             <div className="mt-4 flex items-center gap-3">
               <button
                 type="button"
-                onClick={() => onExploreClick(activeSlide.id)}
+                onClick={() => onExploreClick(activeSlide)}
                 className="group inline-flex h-[46px] items-center gap-3.5 rounded-full pl-[22px] pr-[6px] text-[13.5px] font-semibold whitespace-nowrap shrink-0 transition-transform duration-150 ease-out active:scale-[0.97]"
                 style={{
                   backgroundColor: 'var(--accent)',
                   color: '#141413',
                 }}
               >
-                <span>Explore</span>
+                <span>{ctaLabel}</span>
                 <span
                   className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full bg-[#141413] text-white"
                   aria-hidden="true"
@@ -341,99 +403,110 @@ export function HeroCarousel({
                 </span>
               </button>
 
-              <button
-                type="button"
-                onClick={handleToggleSaveClick}
-                aria-pressed={isSaved}
-                aria-label={
-                  isSaved
-                    ? `Remove ${activeSlide.title} from saved`
-                    : `Save ${activeSlide.title}`
-                }
-                className="koma-hero-save-btn inline-flex h-[46px] items-center gap-2 rounded-full px-[20px] text-[13.5px] font-semibold text-white whitespace-nowrap shrink-0 active:scale-[0.97]"
-              >
-                <span
-                  key={`hero-bm-${popKey}`}
-                  className={`inline-flex items-center justify-center ${
-                    isSaved && popKey > 0 ? 'koma-bookmark-pop' : ''
-                  }`}
+              {showSaveButton && (
+                <button
+                  type="button"
+                  onClick={handleToggleSaveClick}
+                  aria-pressed={isSaved}
+                  aria-label={
+                    isSaved
+                      ? `Remove ${activeSlide.title} from saved`
+                      : `Save ${activeSlide.title}`
+                  }
+                  className="koma-hero-save-btn inline-flex h-[46px] items-center gap-2 rounded-full px-[20px] text-[13.5px] font-semibold text-white whitespace-nowrap shrink-0 active:scale-[0.97]"
                 >
-                  <Bookmark
-                    size={18}
-                    strokeWidth={1.8}
-                    stroke={isSaved ? '#C88A55' : '#FFFFFF'}
-                    fill={isSaved ? '#C88A55' : 'none'}
-                    className="transition-colors duration-200"
-                    aria-hidden="true"
-                  />
-                </span>
-                <span>Save</span>
-              </button>
+                  <span
+                    key={`hero-bm-${popKey}`}
+                    className={`inline-flex items-center justify-center ${
+                      isSaved && popKey > 0 ? 'koma-bookmark-pop' : ''
+                    }`}
+                  >
+                    <Bookmark
+                      size={18}
+                      strokeWidth={1.8}
+                      stroke={isSaved ? '#C88A55' : '#FFFFFF'}
+                      fill={isSaved ? '#C88A55' : 'none'}
+                      className="transition-colors duration-200"
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <span>Save</span>
+                </button>
+              )}
             </div>
 
             {/* Pagination Dots with Live Caramel Progress Sweep */}
-            <div
-              className="mt-4 flex items-center gap-1"
-              role="tablist"
-              aria-label="Featured slides"
-            >
-              {slides.map((slide, idx) => {
-                const active = idx === activeIndex;
-                return (
-                  <button
-                    key={slide.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    aria-label={`Show slide ${idx + 1}: ${slide.title}`}
-                    onClick={() => goToSlide(idx)}
-                    className="inline-flex items-center justify-center h-[20px] px-[3px] bg-transparent border-none"
-                  >
-                    {active ? (
-                      <span
-                        className="relative block h-[4px] w-[22px] overflow-hidden rounded-full"
-                        style={{ backgroundColor: 'rgba(255, 255, 255, 0.28)' }}
-                      >
+            {total > 1 && (
+              <div
+                className="mt-4 flex items-center gap-1"
+                role="tablist"
+                aria-label="Featured slides"
+              >
+                {slides.map((slide, idx) => {
+                  const active = idx === wrappedIndex;
+                  return (
+                    <button
+                      key={slide.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      aria-label={`Show slide ${idx + 1}: ${slide.title}`}
+                      onClick={() => goToSlide(idx)}
+                      className="inline-flex items-center justify-center h-[20px] px-[3px] bg-transparent border-none"
+                    >
+                      {active ? (
                         <span
-                          key={`dot-prog-${activeIndex}-${cycleKey}`}
-                          data-paused={isPaused ? 'true' : 'false'}
-                          className="koma-dot-progress-fill absolute inset-0 block rounded-full"
-                          style={{ backgroundColor: 'var(--accent)' }}
+                          className="relative block h-[4px] w-[22px] overflow-hidden rounded-full"
+                          style={{ backgroundColor: 'rgba(255, 255, 255, 0.28)' }}
+                        >
+                          <span
+                            key={`dot-prog-${wrappedIndex}-${cycleKey}`}
+                            data-paused={isPaused ? 'true' : 'false'}
+                            className="koma-dot-progress-fill absolute inset-0 block rounded-full"
+                            style={
+                              {
+                                backgroundColor: 'var(--accent)',
+                                '--hero-slide-duration': `${activeDurationMs}ms`,
+                              } as CSSProperties
+                            }
+                          />
+                        </span>
+                      ) : (
+                        <span
+                          className="block h-[4px] w-[6px] rounded-full transition-colors duration-200 hover:bg-white/60"
+                          style={{
+                            backgroundColor: 'rgba(255, 255, 255, 0.36)',
+                          }}
                         />
-                      </span>
-                    ) : (
-                      <span
-                        className="block h-[4px] w-[6px] rounded-full transition-colors duration-200 hover:bg-white/60"
-                        style={{
-                          backgroundColor: 'rgba(255, 255, 255, 0.36)',
-                        }}
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Desktop Prev / Next Frosted Controls — Bottom-Right Corner */}
-          <div className="hidden lg:flex items-center gap-2.5 shrink-0 pb-0.5">
-            <button
-              type="button"
-              onClick={() => goToSlide(activeIndex - 1)}
-              aria-label="Previous featured slide"
-              className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-full text-white koma-glass-btn active:scale-95"
-            >
-              <ChevronLeft size={20} strokeWidth={1.85} />
-            </button>
-            <button
-              type="button"
-              onClick={() => goToSlide(activeIndex + 1)}
-              aria-label="Next featured slide"
-              className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-full text-white koma-glass-btn active:scale-95"
-            >
-              <ChevronRight size={20} strokeWidth={1.85} />
-            </button>
-          </div>
+          {total > 1 && (
+            <div className="hidden lg:flex items-center gap-2.5 shrink-0 pb-0.5">
+              <button
+                type="button"
+                onClick={() => goToSlide(wrappedIndex - 1)}
+                aria-label="Previous featured slide"
+                className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-full text-white koma-glass-btn active:scale-95"
+              >
+                <ChevronLeft size={20} strokeWidth={1.85} />
+              </button>
+              <button
+                type="button"
+                onClick={() => goToSlide(wrappedIndex + 1)}
+                aria-label="Next featured slide"
+                className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-full text-white koma-glass-btn active:scale-95"
+              >
+                <ChevronRight size={20} strokeWidth={1.85} />
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </section>

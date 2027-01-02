@@ -23,6 +23,7 @@ interface HeaderProps {
       | 'auth'
       | 'legal'
       | 'notifications'
+      | 'download-app'
       | 'not-found'
     >,
     options?: { focusSearch?: boolean }
@@ -66,6 +67,7 @@ export function Header({
   const isProfile = activePage === 'profile';
   const isLegal = activePage === 'legal';
   const isNotifications = activePage === 'notifications';
+  const isDownloadApp = activePage === 'download-app';
   const isNotFound = activePage === 'not-found';
   const showBellDot = showUpdateBadges && hasUnreadNotifications;
   const showFrostedBar =
@@ -79,6 +81,7 @@ export function Header({
     isProfile ||
     isLegal ||
     isNotifications ||
+    isDownloadApp ||
     isNotFound;
   const isLightBar = showFrostedBar && theme === 'light';
   const fgColor = isLightBar ? '#141413' : '#FFFFFF';
@@ -91,7 +94,7 @@ export function Header({
 
   return (
     <header
-      className={`koma-header ${isExplore || isLibrary || isShelf || isUpdates || isDetail || isArticle || isProfile || isLegal || isNotifications || isNotFound ? 'hidden lg:block' : 'block'}`}
+      className={`koma-header ${isExplore || isLibrary || isShelf || isUpdates || isDetail || isArticle || isProfile || isLegal || isNotifications || isDownloadApp || isNotFound ? 'hidden lg:block' : 'block'}`}
       data-scrolled={showFrostedBar ? 'true' : 'false'}
     >
       <div className="mx-auto flex h-[64px] w-full max-w-[1380px] items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">

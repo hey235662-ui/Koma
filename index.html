@@ -24,21 +24,6 @@
       href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@800&text=%E3%82%B3%E3%83%9E&display=swap"
       rel="stylesheet"
     />
-    <script>
-      (function () {
-        try {
-          var stored = window.localStorage.getItem('koma:theme');
-          var theme = stored === 'light' || stored === 'dark' ? stored : 'dark';
-          document.documentElement.setAttribute('data-theme', theme);
-          var meta = document.getElementById('meta-theme-color');
-          if (meta) {
-            meta.setAttribute('content', theme === 'light' ? '#F7F4EF' : '#0E0E0D');
-          }
-        } catch (e) {
-          document.documentElement.setAttribute('data-theme', 'dark');
-        }
-      })();
-    </script>
   </head>
   <body>
     <div id="root"></div>

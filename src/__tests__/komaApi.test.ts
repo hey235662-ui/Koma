@@ -1,69 +1,159 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {
+  resolveHeroDurationMs,
+  shouldShowHeroSaveButton,
+} from '../components/home/HeroCarousel';
+import { CloudApiError } from '../services/cloudClient';
 import { komaApi } from '../services/komaApi';
+import type { HeroSlide } from '../types/manga';
 import { buildLoadMoreBatch, filterAndSortCatalog } from '../utils/catalogHelpers';
 import { buildMangaDetail, resolveDetailById } from '../utils/detailHelpers';
 import { buildRecommendedPicks } from '../utils/libraryHelpers';
 import { buildSyncedContinueReading, getChapterPages } from '../utils/readerHelpers';
 
-test('komaApi mode resolution defaults to demo and supports api cleanly', () => {
-  assert.equal(komaApi.resolveDataMode(undefined), 'demo');
-  assert.equal(komaApi.resolveDataMode('DEMO'), 'demo');
-  assert.equal(komaApi.resolveDataMode('api'), 'api');
-  assert.equal(komaApi.resolveDataMode('  API '), 'api');
-  assert.equal(komaApi.isDemoMode('demo'), true);
-  assert.equal(komaApi.isDemoMode('api'), false);
-  assert.equal(komaApi.getApiBaseUrl('https://api.koma.example///'), 'https://api.koma.example');
+test('komaApi demo mode hydrates home, explore, CMS pages, footer, presets, and app release asynchronously', async () => {
+  const siteControls = await komaApi.getSiteControls({ useDemoOverride: true });
+  assert.equal(siteControls.maintenanceMode, false);
+  assert.equal(siteControls.allowSignUps, true);
+  assert.equal(siteControls.allowDownloads, true);
+  assert.equal(siteControls.allowPublicReviews, true);
+
+  const home = await komaApi.getHomeFeed({ useDemoOverride: true });
+  assert.ok(home.heroSlides.length > 0);
+  assert.ok(home.recommendedItems.length > 0);
+  assert.ok(home.initialTrendingItems.length > 0);
+  assert.ok(home.continueReadingSeed.length > 0);
+
+  const explore = await komaApi.getExploreCatalog({ useDemoOverride: true });
+  assert.equal(explore.catalog.length, 40);
+  assert.equal(explore.exploreShelves.length, 16);
+  assert.ok(explore.quickSearchChips.length > 0);
+
+  const batch = await komaApi.loadMoreTrending(1, { useDemoOverride: true });
+  assert.equal(batch.length, 10);
+
+  const detail = await komaApi.getSeriesDetail(explore.catalog[0].id, { useDemoOverride: true });
+  assert.ok(detail);
+  assert.equal(detail.id, explore.catalog[0].id);
+
+  const updates = await komaApi.getUpdates({ useDemoOverride: true });
+  assert.ok(updates.length >= 18);
+
+  const notifications = await komaApi.getNotifications({ useDemoOverride: true });
+  assert.ok(notifications.length > 0);
+
+  const aboutPage = await komaApi.getCmsPage('about', { useDemoOverride: true });
+  assert.equal(aboutPage.meta.id, 'about');
+  assert.ok(aboutPage.sections.length > 0);
+
+  const footer = await komaApi.getFooterData({ useDemoOverride: true });
+  assert.ok(footer.legalLinks.some((l) => l.pageId === 'about'));
+  assert.ok(footer.supportLinks.some((l) => l.pageId === 'contact'));
+
+  const presets = await komaApi.getPresets({ useDemoOverride: true });
+  assert.ok(presets.profileAvatars.length > 0);
+  assert.ok(presets.profileBanners.length > 0);
+  assert.ok(presets.shelfCovers.length > 0);
+  assert.ok(presets.googleDemoAccounts.length > 0);
+
+  const appBundle = await komaApi.getAppRelease({ useDemoOverride: true });
+  assert.equal(appBundle.release.appName, 'Koma Reader');
+  assert.ok(appBundle.seededReviews.length >= 3);
 });
 
-test('komaApi demo mode returns populated showcase datasets', () => {
-  assert.ok(komaApi.getHeroSlides('demo').length > 0);
-  assert.ok(komaApi.getContinueReadingSeed('demo').length > 0);
-  assert.ok(komaApi.getRecommendedItems('demo').length > 0);
-  assert.ok(komaApi.getInitialTrendingItems('demo').length > 0);
-  assert.equal(komaApi.getExploreCatalog('demo').length, 40);
-  assert.equal(komaApi.getExploreShelves('demo').length, 16);
-  assert.ok(komaApi.getQuickSearchChips('demo').length > 0);
-  assert.equal(komaApi.getLoadMoreBatch(1, 'demo').length, 10);
-  assert.ok(komaApi.getUpdates('demo').length >= 18);
-  assert.ok(komaApi.getNotifications('demo').length > 0);
-  assert.ok(komaApi.getGoogleDemoAccounts('demo').length > 0);
-  assert.ok(komaApi.getProfileAvatarPresets('demo').length > 0);
-  assert.ok(komaApi.getProfileBannerPresets('demo').length > 0);
-  assert.ok(komaApi.getShelfPresetCovers('demo').length > 0);
-  assert.ok(komaApi.getSeededAccounts('demo').length > 0);
-  assert.ok(komaApi.getSeededShelves(undefined, 'demo').length > 0);
+test('komaApi cloud mode throws CloudApiError cleanly and NEVER falls back to demo fixtures', async () => {
+  await assert.rejects(
+    () =>
+      komaApi.getHomeFeed({
+        useDemoOverride: false,
+        request: { baseUrlOverride: '' },
+      }),
+    (err: unknown) =>
+      err instanceof CloudApiError && err.code === 'NO_API_BASE_URL'
+  );
+
+  const originalNavDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { onLine: false },
+  });
+  try {
+    await assert.rejects(
+      () =>
+        komaApi.getSiteControls({
+          useDemoOverride: false,
+          request: { baseUrlOverride: 'https://api.koma.invalid' },
+        }),
+      (err: unknown) =>
+        err instanceof CloudApiError && err.code === 'OFFLINE' && err.isOffline === true
+    );
+  } finally {
+    if (originalNavDescriptor) {
+      Object.defineProperty(globalThis, 'navigator', originalNavDescriptor);
+    }
+  }
+
+  const originalFetch = globalThis.fetch;
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { onLine: true },
+  });
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ message: 'Service Unavailable' }), {
+      status: 503,
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+
+  try {
+    await assert.rejects(
+      () =>
+        komaApi.getCmsPage('privacy', {
+          useDemoOverride: false,
+          request: { baseUrlOverride: 'https://api.koma.example' },
+        }),
+      (err: unknown) =>
+        err instanceof CloudApiError && err.code === 'HTTP_503' && err.status === 503
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalNavDescriptor) {
+      Object.defineProperty(globalThis, 'navigator', originalNavDescriptor);
+    }
+  }
 });
 
-test('komaApi api mode strips demo fixtures and returns clean empty fallbacks', () => {
-  assert.deepEqual(komaApi.getHeroSlides('api'), []);
-  assert.deepEqual(komaApi.getContinueReadingSeed('api'), []);
-  assert.deepEqual(komaApi.getRecommendedItems('api'), []);
-  assert.deepEqual(komaApi.getInitialTrendingItems('api'), []);
-  assert.deepEqual(komaApi.getExploreCatalog('api'), []);
-  assert.deepEqual(komaApi.getExploreShelves('api'), []);
-  assert.deepEqual(komaApi.getQuickSearchChips('api'), []);
-  assert.deepEqual(komaApi.getLoadMoreBatch(1, 'api'), []);
-  assert.deepEqual(komaApi.getUpdates('api'), []);
-  assert.deepEqual(komaApi.getNotifications('api'), []);
-  assert.deepEqual(komaApi.getGoogleDemoAccounts('api'), []);
-  assert.deepEqual(komaApi.getProfileAvatarPresets('api'), []);
-  assert.deepEqual(komaApi.getProfileBannerPresets('api'), []);
-  assert.deepEqual(komaApi.getShelfPresetCovers('api'), []);
-  assert.deepEqual(komaApi.getSeededAccounts('api'), []);
-  assert.deepEqual(komaApi.getSeededBookmarks(undefined, 'api'), []);
-  assert.deepEqual(komaApi.getSeededHistory(undefined, 'api'), []);
-  assert.deepEqual(komaApi.getSeededShelves(undefined, 'api'), []);
-  assert.deepEqual(komaApi.getSeededFavoriteMangaIds('api'), []);
-  assert.deepEqual(komaApi.getSeededPinnedFavorites('api'), []);
-  assert.deepEqual(komaApi.getDefaultReadNotificationIdsForMode('api'), []);
-  assert.equal(komaApi.getDefaultProfileBanner('api'), '');
-  assert.deepEqual(komaApi.getSeededEngagementStore(undefined, 'api'), { manga: {}, shelves: {} });
+test('HeroCarousel helpers honor sourceType Save visibility and autoSlideSeconds bounds', () => {
+  const baseSlide: HeroSlide = {
+    id: 'slide-1',
+    slug: 'ashen-grimoire',
+    eyebrow: 'FEATURED',
+    title: 'Ashen Grimoire',
+    author: 'Kenji Mori',
+    genre: ['Dark Fantasy'],
+    primaryGenreLabel: 'Dark Fantasy',
+    rating: 4.9,
+    latestChapter: 'Ch. 44',
+    status: 'Ongoing',
+    desktopBanner: '/demo/banners/banner-desktop-01-ashen-grimoire.webp',
+    mobileBanner: '/demo/banners/banner-mobile-01-ashen-grimoire.webp',
+    sourceType: 'manga',
+  };
+
+  assert.equal(shouldShowHeroSaveButton(undefined), false);
+  assert.equal(shouldShowHeroSaveButton({ ...baseSlide, sourceType: 'manga' }), true);
+  assert.equal(shouldShowHeroSaveButton({ ...baseSlide, sourceType: 'news' }), true);
+  assert.equal(shouldShowHeroSaveButton({ ...baseSlide, sourceType: 'custom' }), false);
+
+  assert.equal(resolveHeroDurationMs(undefined), 6500);
+  assert.equal(resolveHeroDurationMs({ ...baseSlide, autoSlideSeconds: 0.5 }), 2000);
+  assert.equal(resolveHeroDurationMs({ ...baseSlide, autoSlideSeconds: 8 }), 8000);
+  assert.equal(resolveHeroDurationMs({ ...baseSlide, autoSlideSeconds: 120 }), 30000);
 });
 
 test('helpers remain crash-safe when catalog, slides, or seeds are completely empty', () => {
-  const emptyCatalog = komaApi.getExploreCatalog('api');
-  const emptyMap = new Map(emptyCatalog.map((s) => [s.id, s]));
+  const emptyCatalog: never[] = [];
+  const emptyMap = new Map();
 
   assert.deepEqual(buildLoadMoreBatch(1, [], [], []), []);
   assert.deepEqual(
@@ -77,16 +167,9 @@ test('helpers remain crash-safe when catalog, slides, or seeds are completely em
     []
   );
   assert.equal(resolveDetailById('missing-id', emptyMap, null, emptyCatalog), null);
-  assert.deepEqual(
-    buildRecommendedPicks(emptyCatalog, [], []),
-    { spotlight: [], grid: [] }
-  );
-  assert.deepEqual(
-    buildSyncedContinueReading([], {}, emptyMap, {}),
-    []
-  );
+  assert.deepEqual(buildRecommendedPicks(emptyCatalog, [], []), { spotlight: [], grid: [] });
+  assert.deepEqual(buildSyncedContinueReading([], {}, emptyMap, {}), []);
 
-  // Even a minimal API series builds cleanly with zero catalog neighbors or hero slides
   const detail = buildMangaDetail(
     {
       id: 'api-series-01',

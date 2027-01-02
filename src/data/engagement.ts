@@ -11,9 +11,6 @@ export interface EngagementStore {
   shelves: Record<string, EngagementRecord>;
 }
 
-export const ENGAGEMENT_STORAGE_KEY = 'koma_engagement';
-
-
 function sanitizeRecordMap(raw: unknown): Record<string, EngagementRecord> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return {};

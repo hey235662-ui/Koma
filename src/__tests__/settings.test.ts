@@ -5,9 +5,11 @@ import {
   buildBackupPayload,
   computeReadingTaste,
   formatBackupFilename,
+  getCustomAvatarOption,
   parseBackupPayload,
   parseKomaSettings,
   parsePinnedFavorites,
+  resolveEditProfileTabOnError,
 } from '../data/settings';
 import {
   getJoinedYear,
@@ -25,6 +27,7 @@ test('parseKomaSettings recovers safely and applies fallback theme', () => {
     ...DEFAULT_KOMA_SETTINGS,
     theme: 'light',
   });
+  assert.equal(DEFAULT_KOMA_SETTINGS.downloadFormat, 'pdf');
   assert.deepEqual(parseKomaSettings('bad-json', 'dark'), DEFAULT_KOMA_SETTINGS);
 
   const parsed = parseKomaSettings(
@@ -35,6 +38,7 @@ test('parseKomaSettings recovers safely and applies fallback theme', () => {
       defaultReadingMode: 'paged',
       articleFontSize: 'lg',
       showUpdateBadges: false,
+      downloadFormat: 'cbz',
     })
   );
   assert.deepEqual(parsed, {
@@ -44,7 +48,13 @@ test('parseKomaSettings recovers safely and applies fallback theme', () => {
     defaultReadingMode: 'paged',
     articleFontSize: 'lg',
     showUpdateBadges: false,
+    downloadFormat: 'cbz',
   });
+
+  const invalidFmt = parseKomaSettings(
+    JSON.stringify({ downloadFormat: 'epub' })
+  );
+  assert.equal(invalidFmt.downloadFormat, 'pdf');
 });
 
 test('parsePinnedFavorites deduplicates, caps at 3, and preserves null on first visit', () => {
@@ -73,7 +83,7 @@ test('computeReadingTaste normalizes top 3 genres to sum to 100%', () => {
   assert.equal(sum, 100);
 });
 
-test('backup payload round-trips cleanly and rejects invalid formats', () => {
+test('backup payload round-trips cleanly for signed-in and guest states', () => {
   const seeded = createSeededAccounts();
   const user = toPublicUser(seeded[0]);
   const payload = buildBackupPayload({
@@ -106,7 +116,7 @@ test('backup payload round-trips cleanly and rejects invalid formats', () => {
       manga: { 'hero-01': { visits: 4, timeSpentSec: 120, lastVisitedAt: 1000 } },
       shelves: { s1: { visits: 2, timeSpentSec: 45, lastVisitedAt: 900 } },
     },
-    settings: { ...DEFAULT_KOMA_SETTINGS, autoHideDock: false },
+    settings: { ...DEFAULT_KOMA_SETTINGS, autoHideDock: false, downloadFormat: 'zip' },
     nowIso: '2026-12-30T19:00:00.000Z',
   });
 
@@ -120,6 +130,25 @@ test('backup payload round-trips cleanly and rejects invalid formats', () => {
     assert.deepEqual(parsed.payload.favoritesManga, ['hero-01', 'hero-03', 'rec-01']);
     assert.equal(parsed.payload.engagement?.manga['hero-01']?.visits, 4);
     assert.equal(parsed.payload.settings.autoHideDock, false);
+    assert.equal(parsed.payload.settings.downloadFormat, 'zip');
+  }
+
+  // Guest backup (user === null) also round-trips cleanly
+  const guestPayload = buildBackupPayload({
+    user: null,
+    saved: [],
+    shelves: [],
+    history: [],
+    pinnedFavorites: [],
+    settings: { ...DEFAULT_KOMA_SETTINGS, theme: 'light', downloadFormat: 'cbz' },
+    nowIso: '2026-12-31T00:00:00.000Z',
+  });
+  const parsedGuest = parseBackupPayload(JSON.stringify(guestPayload));
+  assert.equal(parsedGuest.ok, true);
+  if (parsedGuest.ok) {
+    assert.equal(parsedGuest.payload.user, null);
+    assert.equal(parsedGuest.payload.settings.theme, 'light');
+    assert.equal(parsedGuest.payload.settings.downloadFormat, 'cbz');
   }
 
   assert.equal(parseBackupPayload('{}').ok, false);
@@ -133,7 +162,7 @@ test('backup payload round-trips cleanly and rejects invalid formats', () => {
 test('updateUserAccount sanitizes handle, prevents conflicts, and updates banner/avatar', () => {
   const seeded = createSeededAccounts();
   const current = toPublicUser(seeded[0]);
-  assert.equal(sanitizeUsernameInput('@Renji Sato!!'), 'renji_sato');
+  assert.equal(sanitizeUsernameInput('@Renji Sato!!'), 'renjisato');
   assert.equal(getJoinedYear('2025-11-12T08:00:00.000Z'), '2025');
 
   const updated = updateUserAccount(seeded, current, {
@@ -145,9 +174,26 @@ test('updateUserAccount sanitizes handle, prevents conflicts, and updates banner
   });
   assert.equal(updated.ok, true);
   if (updated.ok) {
-    assert.equal(updated.user.username, 'renji_ink');
+    assert.equal(updated.user.username, 'renjiink');
     assert.equal(updated.nextAccounts[0].name, 'Renji S.');
     assert.ok(updated.nextAccounts[0].avatar);
     assert.ok(updated.nextAccounts[0].banner);
   }
 });
+
+test('EditProfileSheet tab and custom avatar helpers work cleanly', () => {
+  assert.equal(resolveEditProfileTabOnError('appearance', 'name'), 'info');
+  assert.equal(resolveEditProfileTabOnError('appearance', 'username'), 'info');
+  assert.equal(resolveEditProfileTabOnError('appearance', null), 'appearance');
+  assert.equal(resolveEditProfileTabOnError('info', null), 'info');
+
+  const presets = [{ src: '/demo/covers/p1.webp' }, { src: '/demo/covers/p2.webp' }];
+  assert.equal(getCustomAvatarOption(undefined, presets), undefined);
+  assert.equal(getCustomAvatarOption('   ', presets), undefined);
+  assert.equal(getCustomAvatarOption('/demo/covers/p1.webp', presets), undefined);
+  assert.equal(
+    getCustomAvatarOption('data:image/jpeg;base64,/9j/custom', presets),
+    'data:image/jpeg;base64,/9j/custom'
+  );
+});
+

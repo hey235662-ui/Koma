@@ -18,6 +18,7 @@ interface DetailReviewsTabProps {
   detail: MangaSeriesDetail;
   userReviews: MangaReview[];
   helpfulReviewIds: string[];
+  allowPublicReviews?: boolean;
   onAddReview: (payload: { rating: number; body: string; hasSpoiler: boolean }) => void;
   onToggleHelpful: (reviewId: string) => void;
 }
@@ -26,6 +27,7 @@ export function DetailReviewsTab({
   detail,
   userReviews,
   helpfulReviewIds,
+  allowPublicReviews = true,
   onAddReview,
   onToggleHelpful,
 }: DetailReviewsTabProps) {
@@ -49,6 +51,9 @@ export function DetailReviewsTab({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!allowPublicReviews) {
+      return;
+    }
     if (draftBody.trim().length < 8) {
       setDraftError('Please write at least a short sentence (8+ characters).');
       return;
@@ -140,23 +145,32 @@ export function DetailReviewsTab({
           </div>
         </div>
 
-        {/* Full-Width Subtle Outlined Write a Review Button */}
-        <button
-          type="button"
-          onClick={() => setComposerOpen((prev) => !prev)}
-          className="mt-4 inline-flex h-[40px] w-full items-center justify-center gap-2 rounded-full bg-transparent text-[13px] font-semibold hover:border-[#C88A55] active:scale-[0.985]"
-          style={{
-            color: 'var(--text-primary)',
-            border: '1px solid var(--border-strong)',
-            transition: 'border-color 180ms ease, color 180ms ease, transform 140ms ease',
-          }}
-        >
-          <PenLine size={14} strokeWidth={2} style={{ color: 'var(--accent)' }} aria-hidden="true" />
-          <span>{composerOpen ? 'Cancel' : 'Write a Review'}</span>
-        </button>
+        {/* Full-Width Subtle Outlined Write a Review Button (hidden when paused) */}
+        {allowPublicReviews ? (
+          <button
+            type="button"
+            onClick={() => setComposerOpen((prev) => !prev)}
+            className="mt-4 inline-flex h-[40px] w-full items-center justify-center gap-2 rounded-full bg-transparent text-[13px] font-semibold hover:border-[#C88A55] active:scale-[0.985]"
+            style={{
+              color: 'var(--text-primary)',
+              border: '1px solid var(--border-strong)',
+              transition: 'border-color 180ms ease, color 180ms ease, transform 140ms ease',
+            }}
+          >
+            <PenLine size={14} strokeWidth={2} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+            <span>{composerOpen ? 'Cancel' : 'Write a Review'}</span>
+          </button>
+        ) : (
+          <p
+            className="mt-4 text-center text-[12px] font-medium"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            Public reviews are currently paused.
+          </p>
+        )}
 
         {/* Collapsible Inline Composer */}
-        {composerOpen && (
+        {allowPublicReviews && composerOpen && (
           <form
             onSubmit={handleSubmit}
             className="koma-chapter-search-enter mt-5 border-t pt-4"

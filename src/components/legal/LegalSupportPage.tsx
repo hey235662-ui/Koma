@@ -3,61 +3,46 @@ import {
   ArrowLeft,
   Check,
   Clock,
+  Loader2,
   Minus,
   Plus,
+  RefreshCw,
 } from 'lucide-react';
+import { useKoma } from '../../context/KomaContext';
 import { EXPLORE_GENRES } from '../../data/catalog';
 import {
-  DMCA_SECTIONS,
-  EDITORIAL_PAGE_META,
-  type EditorialSection,
-  HELP_FAQS,
   ISSUE_REPORT_CATEGORIES,
-  ISSUE_REPORTS_STORAGE_KEY,
+  type EditorialSection,
   type IssueReportCategory,
   type IssueReportEntry,
   type LegalSupportPageId,
-  MANGA_REQUESTS_STORAGE_KEY,
   type MangaRequestEntry,
-  PRIVACY_SECTIONS,
-  TERMS_SECTIONS,
   appendIssueReport,
   appendMangaRequest,
-  parseIssueReports,
-  parseMangaRequests,
+  mapIssueCategoryToSubmissionCategory,
   validateIssueReport,
   validateMangaRequest,
 } from '../../data/editorialPages';
-import { useKoma } from '../../context/KomaContext';
-import { komaApi } from '../../services/komaApi';
-import type { ExploreGenre } from '../../types/manga';
+import type { CmsPageData, ExploreGenre } from '../../types/manga';
 
 interface LegalSupportPageProps {
   pageId: LegalSupportPageId;
   scrollToFaq?: boolean;
   initialIssueType?: IssueReportCategory;
+  initialTarget?: string;
 }
 
-function getInitialMangaRequests(): MangaRequestEntry[] {
-  try {
-    return parseMangaRequests(
-      window.localStorage.getItem(MANGA_REQUESTS_STORAGE_KEY)
-    );
-  } catch {
-    return [];
-  }
-}
-
-function getInitialIssueReports(): IssueReportEntry[] {
-  try {
-    return parseIssueReports(
-      window.localStorage.getItem(ISSUE_REPORTS_STORAGE_KEY)
-    );
-  } catch {
-    return [];
-  }
-}
-
+const FALLBACK_PAGE_TITLES: Record<LegalSupportPageId, string> = {
+  about: 'About Koma',
+  faq: 'Frequently Asked Questions',
+  terms: 'Terms of Service',
+  privacy: 'Privacy Policy',
+  dmca: 'DMCA & Copyright',
+  contact: 'Contact Us',
+  help: 'Help Center & FAQs',
+  request: 'Request Manga',
+  report: 'Report Issue',
+};
 
 function LegalSignatureEndMark() {
   return (
@@ -114,7 +99,7 @@ function LegalSignatureEndMark() {
         className="mt-1.5 text-[11px] leading-[1.4]"
         style={{ color: 'var(--text-muted)' }}
       >
-        Koma Reader · v2.4 · Local-first archive
+        Koma Reader · v2.4 · Cloud-synced archive
       </p>
     </div>
   );
@@ -124,38 +109,77 @@ export function LegalSupportPage({
   pageId,
   scrollToFaq = false,
   initialIssueType,
+  initialTarget,
 }: LegalSupportPageProps) {
-  const { goBack, showToast } = useKoma();
-  const meta = EDITORIAL_PAGE_META[pageId];
+  const { goBack, showToast, getCmsPage, submitStructuredReport } = useKoma();
   const [isScrolled, setIsScrolled] = useState(false);
 
-  // Help Center FAQ accordion (first item expanded by default)
-  const [expandedFaqs, setExpandedFaqs] = useState<string[]>([HELP_FAQS[0].id]);
+  const [cmsPage, setCmsPage] = useState<CmsPageData | null>(null);
+  const [isLoadingCms, setIsLoadingCms] = useState(true);
+  const [cmsError, setCmsError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  // Request Manga form state + persisted log
-  const [savedRequests, setSavedRequests] = useState<MangaRequestEntry[]>(
-    getInitialMangaRequests
-  );
+  // Help Center / FAQ accordion (first item expanded automatically on load)
+  const [expandedFaqs, setExpandedFaqs] = useState<string[]>([]);
+
+  // Request Manga form state + session confirmation log
+  const [sessionRequests, setSessionRequests] = useState<MangaRequestEntry[]>([]);
   const [reqTitle, setReqTitle] = useState('');
   const [reqAuthor, setReqAuthor] = useState('');
   const [reqGenres, setReqGenres] = useState<ExploreGenre[]>([]);
   const [reqNotes, setReqNotes] = useState('');
   const [reqError, setReqError] = useState<string | null>(null);
+  const [isSubmittingReq, setIsSubmittingReq] = useState(false);
   const [reqSubmittedEntry, setReqSubmittedEntry] =
     useState<MangaRequestEntry | null>(null);
 
-  // Report Issue form state + persisted log
-  const [savedReports, setSavedReports] = useState<IssueReportEntry[]>(
-    getInitialIssueReports
-  );
+  // Report Issue form state + session confirmation log
+  const [sessionReports, setSessionReports] = useState<IssueReportEntry[]>([]);
   const [issueCategory, setIssueCategory] = useState<IssueReportCategory>(
     initialIssueType ?? 'Broken Chapter'
   );
-  const [issueTarget, setIssueTarget] = useState('');
+  const [issueTarget, setIssueTarget] = useState(initialTarget ?? '');
   const [issueDescription, setIssueDescription] = useState('');
   const [issueError, setIssueError] = useState<string | null>(null);
+  const [isSubmittingReport, setIsSubmittingReport] = useState(false);
   const [reportSubmittedEntry, setReportSubmittedEntry] =
     useState<IssueReportEntry | null>(null);
+
+  // Hydrate dynamic CMS page copy from Cloud API / Demo CMS store
+  useEffect(() => {
+    let cancelled = false;
+    setIsLoadingCms(true);
+    setCmsError(null);
+
+    getCmsPage(pageId)
+      .then((data) => {
+        if (cancelled) return;
+        setCmsPage(data);
+        if (data.faqs && data.faqs.length > 0) {
+          setExpandedFaqs([data.faqs[0].id]);
+        } else {
+          setExpandedFaqs([]);
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setCmsPage(null);
+        setCmsError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to load this page from Koma Cloud.'
+        );
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoadingCms(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pageId, reloadKey, getCmsPage]);
 
   // Sync scroll position for 54px sticky morphing top bar
   useEffect(() => {
@@ -167,27 +191,29 @@ export function LegalSupportPage({
     return () => window.removeEventListener('scroll', onScroll);
   }, [pageId]);
 
-  // Reset per-view submission confirmation when switching pages cleanly
+  // Sync route-provided prefill fields cleanly when navigating to report/request pages
   useEffect(() => {
     setReqError(null);
     setIssueError(null);
-    if (pageId === 'report' && initialIssueType) {
-      setIssueCategory(initialIssueType);
+    if (pageId === 'report') {
+      if (initialIssueType) {
+        setIssueCategory(initialIssueType);
+      }
+      setIssueTarget(initialTarget ?? '');
       setReportSubmittedEntry(null);
     }
-  }, [pageId, initialIssueType]);
+  }, [pageId, initialIssueType, initialTarget]);
 
   // Smooth scroll to #faqs when launched from Footer -> FAQs
   useEffect(() => {
-    if (pageId === 'help' && scrollToFaq) {
+    if ((pageId === 'help' || pageId === 'faq') && scrollToFaq && !isLoadingCms) {
       const timer = window.setTimeout(() => {
         const el = document.getElementById('faqs');
         el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 110);
       return () => window.clearTimeout(timer);
     }
-  }, [pageId, scrollToFaq]);
-
+  }, [pageId, scrollToFaq, isLoadingCms]);
 
   const toggleFaq = (faqId: string) => {
     setExpandedFaqs((prev) =>
@@ -203,65 +229,87 @@ export function LegalSupportPage({
     );
   };
 
-  const handleSubmitMangaRequest = (e: FormEvent) => {
+  const handleSubmitMangaRequest = async (e: FormEvent) => {
     e.preventDefault();
+    if (isSubmittingReq) return;
     const validation = validateMangaRequest({ title: reqTitle });
     if (!validation.ok) {
       setReqError(validation.error);
       return;
     }
-    const { next, created } = appendMangaRequest(savedRequests, {
-      title: validation.title,
-      author: reqAuthor,
-      genres: reqGenres,
-      notes: reqNotes,
-    });
-    setSavedRequests(next);
-    try {
-      window.localStorage.setItem(
-        MANGA_REQUESTS_STORAGE_KEY,
-        JSON.stringify(next)
-      );
-    } catch {
-      // Ignore storage errors in private mode
-    }
+    setIsSubmittingReq(true);
     setReqError(null);
-    setReqSubmittedEntry(created);
-    setReqTitle('');
-    setReqAuthor('');
-    setReqGenres([]);
-    setReqNotes('');
-    void komaApi.submitMangaRequestRemote(created);
-    showToast('Request submitted — thank you!', { variant: 'success' });
+    try {
+      await submitStructuredReport({
+        category: 'manga_request',
+        title: validation.title,
+        author: reqAuthor.trim() || undefined,
+        genres: reqGenres,
+        description:
+          reqNotes.trim() || `Reader request for ${validation.title}`,
+      });
+      const { next, created } = appendMangaRequest(sessionRequests, {
+        title: validation.title,
+        author: reqAuthor,
+        genres: reqGenres,
+        notes: reqNotes,
+      });
+      setSessionRequests(next);
+      setReqSubmittedEntry(created);
+      setReqTitle('');
+      setReqAuthor('');
+      setReqGenres([]);
+      setReqNotes('');
+      showToast('Request submitted — thank you!', { variant: 'success' });
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Unable to submit request right now. Please try again.';
+      setReqError(msg);
+      showToast('Could not submit request', { variant: 'error' });
+    } finally {
+      setIsSubmittingReq(false);
+    }
   };
 
-  const handleSubmitIssueReport = (e: FormEvent) => {
+  const handleSubmitIssueReport = async (e: FormEvent) => {
     e.preventDefault();
+    if (isSubmittingReport) return;
     const validation = validateIssueReport({ description: issueDescription });
     if (!validation.ok) {
       setIssueError(validation.error);
       return;
     }
-    const { next, created } = appendIssueReport(savedReports, {
-      category: issueCategory,
-      target: issueTarget,
-      description: validation.description,
-    });
-    setSavedReports(next);
-    try {
-      window.localStorage.setItem(
-        ISSUE_REPORTS_STORAGE_KEY,
-        JSON.stringify(next)
-      );
-    } catch {
-      // Ignore storage errors in private mode
-    }
+    setIsSubmittingReport(true);
     setIssueError(null);
-    setReportSubmittedEntry(created);
-    setIssueTarget('');
-    setIssueDescription('');
-    void komaApi.submitIssueReportRemote(created);
-    showToast("Report sent — we'll look into it", { variant: 'success' });
+    try {
+      await submitStructuredReport({
+        category: mapIssueCategoryToSubmissionCategory(issueCategory),
+        issueType: issueCategory,
+        target: issueTarget.trim() || undefined,
+        description: validation.description,
+      });
+      const { next, created } = appendIssueReport(sessionReports, {
+        category: issueCategory,
+        target: issueTarget,
+        description: validation.description,
+      });
+      setSessionReports(next);
+      setReportSubmittedEntry(created);
+      setIssueTarget('');
+      setIssueDescription('');
+      showToast("Report sent — we'll look into it", { variant: 'success' });
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Unable to send report right now. Please try again.';
+      setIssueError(msg);
+      showToast('Could not send report', { variant: 'error' });
+    } finally {
+      setIsSubmittingReport(false);
+    }
   };
 
   const renderEditorialSections = (sections: EditorialSection[]) => (
@@ -301,6 +349,22 @@ export function LegalSupportPage({
       ))}
     </div>
   );
+
+  const meta = cmsPage?.meta ?? {
+    id: pageId,
+    sectionLabel:
+      pageId === 'about'
+        ? ('ABOUT' as const)
+        : pageId === 'privacy' || pageId === 'terms' || pageId === 'dmca'
+          ? ('LEGAL' as const)
+          : ('SUPPORT' as const),
+    eyebrow: FALLBACK_PAGE_TITLES[pageId].toUpperCase(),
+    title: FALLBACK_PAGE_TITLES[pageId],
+    dek: '',
+  };
+
+  const faqs = cmsPage?.faqs ?? [];
+  const sections = cmsPage?.sections ?? [];
 
   return (
     <div
@@ -370,542 +434,618 @@ export function LegalSupportPage({
         className="mx-auto w-full max-w-[680px]"
         style={{ padding: '14px 20px 44px' }}
       >
-        <header>
-          <p
-            className="text-[10.5px] font-bold uppercase tracking-[0.14em]"
-            style={{ color: '#C88A55' }}
-          >
-            {meta.eyebrow}
-          </p>
-          <h1
-            className="mt-2.5 text-[28px] lg:text-[34px] font-extrabold leading-[1.14] tracking-[-0.03em]"
-            style={{ color: 'var(--text-primary)' }}
-          >
-            {meta.title}
-          </h1>
-          <p
-            className="mt-3 text-[15px] leading-[1.65]"
-            style={{ color: 'var(--text-secondary)' }}
-          >
-            {meta.dek}
-          </p>
-          {meta.readTime && (
+        {isLoadingCms ? (
+          <div className="flex flex-col items-center justify-center py-20 text-center">
+            <Loader2
+              size={24}
+              className="koma-spinner"
+              style={{ color: '#C88A55' }}
+              aria-hidden="true"
+            />
             <p
-              className="mt-3 inline-flex items-center gap-1.5 text-[12px] font-medium"
+              className="mt-3 text-[13.5px] font-medium"
               style={{ color: 'var(--text-muted)' }}
             >
-              <Clock size={12.5} strokeWidth={1.85} aria-hidden="true" />
-              <span>{meta.readTime}</span>
+              Loading page…
             </p>
-          )}
-        </header>
-
-        {/* PRIVACY POLICY */}
-        {pageId === 'privacy' && renderEditorialSections(PRIVACY_SECTIONS)}
-
-        {/* TERMS OF SERVICE */}
-        {pageId === 'terms' && renderEditorialSections(TERMS_SECTIONS)}
-
-        {/* DMCA & COPYRIGHT */}
-        {pageId === 'dmca' && renderEditorialSections(DMCA_SECTIONS)}
-
-        {/* HELP CENTER & FAQs */}
-        {pageId === 'help' && (
-          <section
-            id="faqs"
-            aria-labelledby="faqs-heading"
-            className="mt-9 scroll-mt-[74px] lg:scroll-mt-[138px]"
-          >
-            <p
-              className="text-[10.5px] font-bold uppercase tracking-[0.14em]"
-              style={{ color: '#C88A55' }}
-            >
-              Frequently Asked
-            </p>
-            <h2
-              id="faqs-heading"
-              className="mt-1.5 text-[20px] font-extrabold tracking-[-0.02em]"
+          </div>
+        ) : cmsError ? (
+          <div className="py-16 text-center">
+            <h1
+              className="text-[22px] font-extrabold tracking-[-0.02em]"
               style={{ color: 'var(--text-primary)' }}
             >
-              Reader Questions
-            </h2>
+              Could not load {FALLBACK_PAGE_TITLES[pageId]}
+            </h1>
+            <p
+              className="mx-auto mt-2 max-w-[380px] text-[14px] leading-[1.6]"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {cmsError}
+            </p>
+            <button
+              type="button"
+              onClick={() => setReloadKey((k) => k + 1)}
+              className="mt-6 inline-flex h-[42px] items-center gap-2 rounded-full border-none px-6 text-[13.5px] font-bold transition-colors hover:bg-[#B87A45] active:scale-[0.97]"
+              style={{ backgroundColor: '#C88A55', color: '#141413' }}
+            >
+              <RefreshCw size={14} strokeWidth={2.2} aria-hidden="true" />
+              <span>Retry</span>
+            </button>
+          </div>
+        ) : (
+          <>
+            <header>
+              <p
+                className="text-[10.5px] font-bold uppercase tracking-[0.14em]"
+                style={{ color: '#C88A55' }}
+              >
+                {meta.eyebrow}
+              </p>
+              <h1
+                className="mt-2.5 text-[28px] lg:text-[34px] font-extrabold leading-[1.14] tracking-[-0.03em]"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                {meta.title}
+              </h1>
+              {meta.dek && (
+                <p
+                  className="mt-3 text-[15px] leading-[1.65]"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  {meta.dek}
+                </p>
+              )}
+              {meta.readTime && (
+                <p
+                  className="mt-3 inline-flex items-center gap-1.5 text-[12px] font-medium"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <Clock size={12.5} strokeWidth={1.85} aria-hidden="true" />
+                  <span>{meta.readTime}</span>
+                </p>
+              )}
+            </header>
 
-            <div className="mt-5 space-y-4">
-              {HELP_FAQS.map((faq) => {
-                const isOpen = expandedFaqs.includes(faq.id);
-                return (
-                  <div
-                    key={faq.id}
-                    className="transition-all duration-200"
-                    style={{
-                      borderLeft: isOpen
-                        ? '2.5px solid #C88A55'
-                        : '2.5px solid transparent',
-                      paddingLeft: isOpen ? '14px' : '0px',
-                    }}
+            {/* DYNAMIC CMS EDITORIAL SECTIONS (Privacy, Terms, DMCA, About, Contact, or custom intro) */}
+            {sections.length > 0 && renderEditorialSections(sections)}
+
+            {/* CONTACT DIRECT CHANNELS SUMMARY */}
+            {pageId === 'contact' &&
+              (cmsPage?.contactEmail || cmsPage?.socialHandle) && (
+                <section className="mt-8 space-y-2 border-l-2 pl-4" style={{ borderColor: '#C88A55' }}>
+                  <p
+                    className="text-[11px] font-bold uppercase tracking-[0.12em]"
+                    style={{ color: '#C88A55' }}
                   >
+                    Direct Studio Contact
+                  </p>
+                  {cmsPage.contactEmail && (
+                    <p
+                      className="text-[14.5px] font-semibold"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      Email: {cmsPage.contactEmail}
+                    </p>
+                  )}
+                  {cmsPage.socialHandle && (
+                    <p
+                      className="text-[14px]"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      Social: {cmsPage.socialHandle}
+                    </p>
+                  )}
+                </section>
+              )}
+
+            {/* HELP CENTER & FAQs */}
+            {(pageId === 'help' || pageId === 'faq') && faqs.length > 0 && (
+              <section
+                id="faqs"
+                aria-labelledby="faqs-heading"
+                className="mt-9 scroll-mt-[74px] lg:scroll-mt-[138px]"
+              >
+                <p
+                  className="text-[10.5px] font-bold uppercase tracking-[0.14em]"
+                  style={{ color: '#C88A55' }}
+                >
+                  Frequently Asked
+                </p>
+                <h2
+                  id="faqs-heading"
+                  className="mt-1.5 text-[20px] font-extrabold tracking-[-0.02em]"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  Reader Questions
+                </h2>
+
+                <div className="mt-5 space-y-4">
+                  {faqs.map((faq) => {
+                    const isOpen = expandedFaqs.includes(faq.id);
+                    return (
+                      <div
+                        key={faq.id}
+                        className="transition-all duration-200"
+                        style={{
+                          borderLeft: isOpen
+                            ? '2.5px solid #C88A55'
+                            : '2.5px solid transparent',
+                          paddingLeft: isOpen ? '14px' : '0px',
+                        }}
+                      >
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          onClick={() => toggleFaq(faq.id)}
+                          className="flex w-full items-start justify-between gap-4 border-none bg-transparent py-1.5 text-left"
+                        >
+                          <span
+                            className="text-[15.5px] font-bold leading-[1.38]"
+                            style={{ color: 'var(--text-primary)' }}
+                          >
+                            {faq.question}
+                          </span>
+                          <span
+                            className="mt-0.5 inline-flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-full"
+                            style={{
+                              backgroundColor: isOpen
+                                ? 'rgba(200, 138, 85, 0.16)'
+                                : 'var(--bg-subtle)',
+                              color: '#C88A55',
+                            }}
+                            aria-hidden="true"
+                          >
+                            {isOpen ? (
+                              <Minus size={14} strokeWidth={2.4} />
+                            ) : (
+                              <Plus size={14} strokeWidth={2.4} />
+                            )}
+                          </span>
+                        </button>
+
+                        {isOpen && (
+                          <p
+                            className="koma-tab-settle mt-2 pb-1 text-[14.5px] leading-[1.72]"
+                            style={{ color: 'var(--text-secondary)' }}
+                          >
+                            {faq.answer}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {/* REQUEST MANGA FORM */}
+            {pageId === 'request' && (
+              <div className="mt-8">
+                {reqSubmittedEntry ? (
+                  <div
+                    className="koma-tab-settle pl-4"
+                    style={{ borderLeft: '2.5px solid #C88A55' }}
+                  >
+                    <span
+                      className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em]"
+                      style={{ color: '#C88A55' }}
+                    >
+                      <Check size={13} strokeWidth={2.5} aria-hidden="true" />
+                      <span>Request Sent</span>
+                    </span>
+                    <h2
+                      className="mt-1.5 text-[20px] font-extrabold tracking-[-0.02em]"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      {reqSubmittedEntry.title}
+                    </h2>
+                    <p
+                      className="mt-2 text-[14.5px] leading-[1.65]"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      Thank you — we’ve sent your suggestion
+                      {reqSubmittedEntry.author
+                        ? ` by ${reqSubmittedEntry.author}`
+                        : ''}{' '}
+                      to Koma Studio for upcoming catalog additions.
+                    </p>
                     <button
                       type="button"
-                      aria-expanded={isOpen}
-                      onClick={() => toggleFaq(faq.id)}
-                      className="flex w-full items-start justify-between gap-4 border-none bg-transparent py-1.5 text-left"
+                      onClick={() => setReqSubmittedEntry(null)}
+                      className="mt-5 inline-flex h-[40px] items-center rounded-full border-none px-5 text-[13px] font-bold transition-colors hover:bg-[#B87A45] active:scale-[0.97]"
+                      style={{ backgroundColor: '#C88A55', color: '#141413' }}
                     >
-                      <span
-                        className="text-[15.5px] font-bold leading-[1.38]"
-                        style={{ color: 'var(--text-primary)' }}
-                      >
-                        {faq.question}
-                      </span>
-                      <span
-                        className="mt-0.5 inline-flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-full"
-                        style={{
-                          backgroundColor: isOpen
-                            ? 'rgba(200, 138, 85, 0.16)'
-                            : 'var(--bg-subtle)',
-                          color: '#C88A55',
-                        }}
-                        aria-hidden="true"
-                      >
-                        {isOpen ? (
-                          <Minus size={14} strokeWidth={2.4} />
-                        ) : (
-                          <Plus size={14} strokeWidth={2.4} />
-                        )}
-                      </span>
+                      Submit Another Request
                     </button>
-
-                    {isOpen && (
-                      <p
-                        className="koma-tab-settle mt-2 pb-1 text-[14.5px] leading-[1.72]"
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={handleSubmitMangaRequest}
+                    noValidate
+                    className="space-y-5"
+                  >
+                    <div>
+                      <label
+                        htmlFor="koma-req-title"
+                        className="block text-[12px] font-bold uppercase tracking-[0.1em]"
                         style={{ color: 'var(--text-secondary)' }}
                       >
-                        {faq.answer}
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        {/* REQUEST MANGA FORM */}
-        {pageId === 'request' && (
-          <div className="mt-8">
-            {reqSubmittedEntry ? (
-              <div
-                className="koma-tab-settle pl-4"
-                style={{ borderLeft: '2.5px solid #C88A55' }}
-              >
-                <span
-                  className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em]"
-                  style={{ color: '#C88A55' }}
-                >
-                  <Check size={13} strokeWidth={2.5} aria-hidden="true" />
-                  <span>Request Saved</span>
-                </span>
-                <h2
-                  className="mt-1.5 text-[20px] font-extrabold tracking-[-0.02em]"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  {reqSubmittedEntry.title}
-                </h2>
-                <p
-                  className="mt-2 text-[14.5px] leading-[1.65]"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  Thank you — we’ve logged your suggestion
-                  {reqSubmittedEntry.author
-                    ? ` by ${reqSubmittedEntry.author}`
-                    : ''}{' '}
-                  for upcoming catalog additions.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setReqSubmittedEntry(null)}
-                  className="mt-5 inline-flex h-[40px] items-center rounded-full border-none px-5 text-[13px] font-bold transition-colors hover:bg-[#B87A45] active:scale-[0.97]"
-                  style={{ backgroundColor: '#C88A55', color: '#141413' }}
-                >
-                  Submit Another Request
-                </button>
-              </div>
-            ) : (
-              <form
-                onSubmit={handleSubmitMangaRequest}
-                noValidate
-                className="space-y-5"
-              >
-                <div>
-                  <label
-                    htmlFor="koma-req-title"
-                    className="block text-[12px] font-bold uppercase tracking-[0.1em]"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    Manga Title <span style={{ color: '#C88A55' }}>*</span>
-                  </label>
-                  <input
-                    id="koma-req-title"
-                    type="text"
-                    required
-                    value={reqTitle}
-                    onChange={(e) => {
-                      setReqTitle(e.target.value);
-                      if (reqError) setReqError(null);
-                    }}
-                    data-invalid={reqError ? 'true' : undefined}
-                    placeholder="e.g., Witch Hat Atelier"
-                    className="koma-auth-input mt-2 h-[46px] w-full rounded-full px-4 text-[14px]"
-                  />
-                  {reqError && (
-                    <p
-                      role="alert"
-                      className="mt-2 text-[12.5px] font-medium"
-                      style={{ color: '#D96B5E' }}
-                    >
-                      {reqError}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="koma-req-author"
-                    className="block text-[12px] font-bold uppercase tracking-[0.1em]"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    Author or Artist{' '}
-                    <span
-                      className="font-medium normal-case tracking-normal"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      (optional)
-                    </span>
-                  </label>
-                  <input
-                    id="koma-req-author"
-                    type="text"
-                    value={reqAuthor}
-                    onChange={(e) => setReqAuthor(e.target.value)}
-                    placeholder="e.g., Kamome Shirahama"
-                    className="koma-auth-input mt-2 h-[46px] w-full rounded-full px-4 text-[14px]"
-                  />
-                </div>
-
-                <div>
-                  <span
-                    className="block text-[12px] font-bold uppercase tracking-[0.1em]"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    Genres{' '}
-                    <span
-                      className="font-medium normal-case tracking-normal"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      (optional)
-                    </span>
-                  </span>
-                  <div className="mt-2.5 flex flex-wrap gap-2">
-                    {EXPLORE_GENRES.map((genre) => {
-                      const active = reqGenres.includes(genre);
-                      return (
-                        <button
-                          key={genre}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => toggleRequestGenre(genre)}
-                          className="inline-flex h-[34px] items-center rounded-full px-3.5 text-[12.5px] transition-colors active:scale-[0.96]"
-                          style={
-                            active
-                              ? {
-                                  backgroundColor: '#C88A55',
-                                  color: '#141413',
-                                  fontWeight: 700,
-                                  border: '1px solid #C88A55',
-                                }
-                              : {
-                                  backgroundColor: 'var(--bg-subtle)',
-                                  color: 'var(--text-secondary)',
-                                  fontWeight: 600,
-                                  border: '1px solid transparent',
-                                }
-                          }
+                        Manga Title <span style={{ color: '#C88A55' }}>*</span>
+                      </label>
+                      <input
+                        id="koma-req-title"
+                        type="text"
+                        required
+                        value={reqTitle}
+                        onChange={(e) => {
+                          setReqTitle(e.target.value);
+                          if (reqError) setReqError(null);
+                        }}
+                        data-invalid={reqError ? 'true' : undefined}
+                        placeholder="e.g., Witch Hat Atelier"
+                        className="koma-auth-input mt-2 h-[46px] w-full rounded-full px-4 text-[14px]"
+                      />
+                      {reqError && (
+                        <p
+                          role="alert"
+                          className="mt-2 text-[12.5px] font-medium"
+                          style={{ color: '#D96B5E' }}
                         >
-                          {genre}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                          {reqError}
+                        </p>
+                      )}
+                    </div>
 
-                <div>
-                  <label
-                    htmlFor="koma-req-notes"
-                    className="block text-[12px] font-bold uppercase tracking-[0.1em]"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    Notes or Why You Love It{' '}
-                    <span
-                      className="font-medium normal-case tracking-normal"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      (optional)
-                    </span>
-                  </label>
-                  <textarea
-                    id="koma-req-notes"
-                    rows={3}
-                    value={reqNotes}
-                    onChange={(e) => setReqNotes(e.target.value)}
-                    placeholder="Share a note on tone, pacing, or edition..."
-                    className="koma-auth-input mt-2 w-full resize-none rounded-[20px] px-4 py-3 text-[14px] leading-[1.55]"
-                  />
-                </div>
-
-                <div className="pt-1">
-                  <button
-                    type="submit"
-                    className="inline-flex h-[46px] items-center justify-center rounded-full border-none px-7 text-[14px] font-bold transition-colors hover:bg-[#B87A45] active:scale-[0.98]"
-                    style={{
-                      backgroundColor: '#C88A55',
-                      color: '#141413',
-                    }}
-                  >
-                    Submit Request
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {savedRequests.length > 0 && (
-              <section aria-label="Recent series requests" className="mt-9">
-                <p
-                  className="text-[10.5px] font-bold uppercase tracking-[0.14em]"
-                  style={{ color: '#C88A55' }}
-                >
-                  Recent Requests on This Device ({savedRequests.length})
-                </p>
-                <ul className="mt-3 space-y-2.5">
-                  {savedRequests.slice(0, 4).map((item) => (
-                    <li
-                      key={item.id}
-                      className="flex items-baseline justify-between gap-3 text-[13.5px]"
-                    >
-                      <span
-                        className="truncate font-semibold"
-                        style={{ color: 'var(--text-primary)' }}
+                    <div>
+                      <label
+                        htmlFor="koma-req-author"
+                        className="block text-[12px] font-bold uppercase tracking-[0.1em]"
+                        style={{ color: 'var(--text-secondary)' }}
                       >
-                        {item.title}
-                        {item.author ? ` · ${item.author}` : ''}
-                      </span>
-                      <span
-                        className="shrink-0 text-[11.5px]"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        {item.genres.slice(0, 2).join(', ') || 'Pending'}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-          </div>
-        )}
+                        Author or Artist{' '}
+                        <span
+                          className="font-medium normal-case tracking-normal"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          (optional)
+                        </span>
+                      </label>
+                      <input
+                        id="koma-req-author"
+                        type="text"
+                        value={reqAuthor}
+                        onChange={(e) => setReqAuthor(e.target.value)}
+                        placeholder="e.g., Kamome Shirahama"
+                        className="koma-auth-input mt-2 h-[46px] w-full rounded-full px-4 text-[14px]"
+                      />
+                    </div>
 
-        {/* REPORT AN ISSUE FORM */}
-        {pageId === 'report' && (
-          <div className="mt-8">
-            {reportSubmittedEntry ? (
-              <div
-                className="koma-tab-settle pl-4"
-                style={{ borderLeft: '2.5px solid #C88A55' }}
-              >
-                <span
-                  className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em]"
-                  style={{ color: '#C88A55' }}
-                >
-                  <Check size={13} strokeWidth={2.5} aria-hidden="true" />
-                  <span>Report Received · {reportSubmittedEntry.category}</span>
-                </span>
-                <h2
-                  className="mt-1.5 text-[20px] font-extrabold tracking-[-0.02em]"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  We’ll look into it
-                </h2>
-                <p
-                  className="mt-2 text-[14.5px] leading-[1.65]"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  Your report
-                  {reportSubmittedEntry.target
-                    ? ` for “${reportSubmittedEntry.target}”`
-                    : ''}{' '}
-                  has been saved for review.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setReportSubmittedEntry(null)}
-                  className="mt-5 inline-flex h-[40px] items-center rounded-full border-none px-5 text-[13px] font-bold transition-colors hover:bg-[#B87A45] active:scale-[0.97]"
-                  style={{ backgroundColor: '#C88A55', color: '#141413' }}
-                >
-                  Send Another Report
-                </button>
+                    <div>
+                      <span
+                        className="block text-[12px] font-bold uppercase tracking-[0.1em]"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        Genres{' '}
+                        <span
+                          className="font-medium normal-case tracking-normal"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          (optional)
+                        </span>
+                      </span>
+                      <div className="mt-2.5 flex flex-wrap gap-2">
+                        {EXPLORE_GENRES.map((genre) => {
+                          const active = reqGenres.includes(genre);
+                          return (
+                            <button
+                              key={genre}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => toggleRequestGenre(genre)}
+                              className="inline-flex h-[34px] items-center rounded-full px-3.5 text-[12.5px] transition-colors active:scale-[0.96]"
+                              style={
+                                active
+                                  ? {
+                                      backgroundColor: '#C88A55',
+                                      color: '#141413',
+                                      fontWeight: 700,
+                                      border: '1px solid #C88A55',
+                                    }
+                                  : {
+                                      backgroundColor: 'var(--bg-subtle)',
+                                      color: 'var(--text-secondary)',
+                                      fontWeight: 600,
+                                      border: '1px solid transparent',
+                                    }
+                              }
+                            >
+                              {genre}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="koma-req-notes"
+                        className="block text-[12px] font-bold uppercase tracking-[0.1em]"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        Notes or Why You Love It{' '}
+                        <span
+                          className="font-medium normal-case tracking-normal"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          (optional)
+                        </span>
+                      </label>
+                      <textarea
+                        id="koma-req-notes"
+                        rows={3}
+                        value={reqNotes}
+                        onChange={(e) => setReqNotes(e.target.value)}
+                        placeholder="Share a note on tone, pacing, or edition..."
+                        className="koma-auth-input mt-2 w-full resize-none rounded-[20px] px-4 py-3 text-[14px] leading-[1.55]"
+                      />
+                    </div>
+
+                    <div className="pt-1">
+                      <button
+                        type="submit"
+                        disabled={isSubmittingReq}
+                        className="inline-flex h-[46px] items-center justify-center gap-2 rounded-full border-none px-7 text-[14px] font-bold transition-colors hover:bg-[#B87A45] active:scale-[0.98] disabled:opacity-60"
+                        style={{
+                          backgroundColor: '#C88A55',
+                          color: '#141413',
+                        }}
+                      >
+                        {isSubmittingReq && (
+                          <Loader2 size={15} className="koma-spinner" aria-hidden="true" />
+                        )}
+                        <span>{isSubmittingReq ? 'Sending…' : 'Submit Request'}</span>
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {sessionRequests.length > 0 && (
+                  <section aria-label="Recent series requests" className="mt-9">
+                    <p
+                      className="text-[10.5px] font-bold uppercase tracking-[0.14em]"
+                      style={{ color: '#C88A55' }}
+                    >
+                      Recent Requests ({sessionRequests.length})
+                    </p>
+                    <ul className="mt-3 space-y-2.5">
+                      {sessionRequests.slice(0, 4).map((item) => (
+                        <li
+                          key={item.id}
+                          className="flex items-baseline justify-between gap-3 text-[13.5px]"
+                        >
+                          <span
+                            className="truncate font-semibold"
+                            style={{ color: 'var(--text-primary)' }}
+                          >
+                            {item.title}
+                            {item.author ? ` · ${item.author}` : ''}
+                          </span>
+                          <span
+                            className="shrink-0 text-[11.5px]"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            {item.genres.slice(0, 2).join(', ') || 'Sent'}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
               </div>
-            ) : (
-              <form
-                onSubmit={handleSubmitIssueReport}
-                noValidate
-                className="space-y-5"
-              >
-                <div>
-                  <span
-                    className="block text-[12px] font-bold uppercase tracking-[0.1em]"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    Issue Type
-                  </span>
+            )}
+
+            {/* REPORT AN ISSUE FORM */}
+            {pageId === 'report' && (
+              <div className="mt-8">
+                {reportSubmittedEntry ? (
                   <div
-                    role="radiogroup"
-                    aria-label="Issue type"
-                    className="mt-2.5 flex flex-wrap gap-2"
+                    className="koma-tab-settle pl-4"
+                    style={{ borderLeft: '2.5px solid #C88A55' }}
                   >
-                    {ISSUE_REPORT_CATEGORIES.map((category) => {
-                      const active = issueCategory === category;
-                      return (
-                        <button
-                          key={category}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          onClick={() => setIssueCategory(category)}
-                          className="inline-flex h-[34px] items-center rounded-full px-3.5 text-[12.5px] transition-colors active:scale-[0.96]"
-                          style={
-                            active
-                              ? {
-                                  backgroundColor: '#C88A55',
-                                  color: '#141413',
-                                  fontWeight: 700,
-                                  border: '1px solid #C88A55',
-                                }
-                              : {
-                                  backgroundColor: 'var(--bg-subtle)',
-                                  color: 'var(--text-secondary)',
-                                  fontWeight: 600,
-                                  border: '1px solid transparent',
-                                }
-                          }
-                        >
-                          {category}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="koma-report-target"
-                    className="block text-[12px] font-bold uppercase tracking-[0.1em]"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    Manga Title or Page{' '}
                     <span
-                      className="font-medium normal-case tracking-normal"
-                      style={{ color: 'var(--text-muted)' }}
+                      className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em]"
+                      style={{ color: '#C88A55' }}
                     >
-                      (optional)
+                      <Check size={13} strokeWidth={2.5} aria-hidden="true" />
+                      <span>Report Received · {reportSubmittedEntry.category}</span>
                     </span>
-                  </label>
-                  <input
-                    id="koma-report-target"
-                    type="text"
-                    value={issueTarget}
-                    onChange={(e) => setIssueTarget(e.target.value)}
-                    placeholder="e.g., Ashen Grimoire · Ch. 96"
-                    className="koma-auth-input mt-2 h-[46px] w-full rounded-full px-4 text-[14px]"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="koma-report-desc"
-                    className="block text-[12px] font-bold uppercase tracking-[0.1em]"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    Describe What Happened <span style={{ color: '#C88A55' }}>*</span>
-                  </label>
-                  <textarea
-                    id="koma-report-desc"
-                    rows={4}
-                    required
-                    value={issueDescription}
-                    onChange={(e) => {
-                      setIssueDescription(e.target.value);
-                      if (issueError) setIssueError(null);
-                    }}
-                    data-invalid={issueError ? 'true' : undefined}
-                    placeholder="Tell us what you noticed, which chapter or screen you were on, and any helpful details..."
-                    className="koma-auth-input mt-2 w-full resize-none rounded-[20px] px-4 py-3 text-[14px] leading-[1.55]"
-                  />
-                  {issueError && (
+                    <h2
+                      className="mt-1.5 text-[20px] font-extrabold tracking-[-0.02em]"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      We’ll look into it
+                    </h2>
                     <p
-                      role="alert"
-                      className="mt-2 text-[12.5px] font-medium"
-                      style={{ color: '#D96B5E' }}
+                      className="mt-2 text-[14.5px] leading-[1.65]"
+                      style={{ color: 'var(--text-secondary)' }}
                     >
-                      {issueError}
+                      Your report
+                      {reportSubmittedEntry.target
+                        ? ` for “${reportSubmittedEntry.target}”`
+                        : ''}{' '}
+                      has been sent to Koma Studio for review.
                     </p>
-                  )}
-                </div>
-
-                <div className="pt-1">
-                  <button
-                    type="submit"
-                    className="inline-flex h-[46px] items-center justify-center rounded-full border-none px-7 text-[14px] font-bold transition-colors hover:bg-[#B87A45] active:scale-[0.98]"
-                    style={{
-                      backgroundColor: '#C88A55',
-                      color: '#141413',
-                    }}
-                  >
-                    Send Report
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {savedReports.length > 0 && (
-              <section aria-label="Recent reports on this device" className="mt-9">
-                <p
-                  className="text-[10.5px] font-bold uppercase tracking-[0.14em]"
-                  style={{ color: '#C88A55' }}
-                >
-                  Recent Reports ({savedReports.length})
-                </p>
-                <ul className="mt-3 space-y-2.5">
-                  {savedReports.slice(0, 4).map((rep) => (
-                    <li
-                      key={rep.id}
-                      className="flex items-baseline justify-between gap-3 text-[13.5px]"
+                    <button
+                      type="button"
+                      onClick={() => setReportSubmittedEntry(null)}
+                      className="mt-5 inline-flex h-[40px] items-center rounded-full border-none px-5 text-[13px] font-bold transition-colors hover:bg-[#B87A45] active:scale-[0.97]"
+                      style={{ backgroundColor: '#C88A55', color: '#141413' }}
                     >
+                      Send Another Report
+                    </button>
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={handleSubmitIssueReport}
+                    noValidate
+                    className="space-y-5"
+                  >
+                    <div>
                       <span
-                        className="truncate font-semibold"
-                        style={{ color: 'var(--text-primary)' }}
+                        className="block text-[12px] font-bold uppercase tracking-[0.1em]"
+                        style={{ color: 'var(--text-secondary)' }}
                       >
-                        {rep.category}
-                        {rep.target ? ` · ${rep.target}` : ''}
+                        Issue Type
                       </span>
-                      <span
-                        className="shrink-0 text-[11.5px]"
-                        style={{ color: 'var(--text-muted)' }}
+                      <div
+                        role="radiogroup"
+                        aria-label="Issue type"
+                        className="mt-2.5 flex flex-wrap gap-2"
                       >
-                        Logged
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
+                        {ISSUE_REPORT_CATEGORIES.map((category) => {
+                          const active = issueCategory === category;
+                          return (
+                            <button
+                              key={category}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              onClick={() => setIssueCategory(category)}
+                              className="inline-flex h-[34px] items-center rounded-full px-3.5 text-[12.5px] transition-colors active:scale-[0.96]"
+                              style={
+                                active
+                                  ? {
+                                      backgroundColor: '#C88A55',
+                                      color: '#141413',
+                                      fontWeight: 700,
+                                      border: '1px solid #C88A55',
+                                    }
+                                  : {
+                                      backgroundColor: 'var(--bg-subtle)',
+                                      color: 'var(--text-secondary)',
+                                      fontWeight: 600,
+                                      border: '1px solid transparent',
+                                    }
+                              }
+                            >
+                              {category}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="koma-report-target"
+                        className="block text-[12px] font-bold uppercase tracking-[0.1em]"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        Manga Title or Page{' '}
+                        <span
+                          className="font-medium normal-case tracking-normal"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          (optional)
+                        </span>
+                      </label>
+                      <input
+                        id="koma-report-target"
+                        type="text"
+                        value={issueTarget}
+                        onChange={(e) => setIssueTarget(e.target.value)}
+                        placeholder="e.g., Ashen Grimoire · Ch. 96"
+                        className="koma-auth-input mt-2 h-[46px] w-full rounded-full px-4 text-[14px]"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="koma-report-desc"
+                        className="block text-[12px] font-bold uppercase tracking-[0.1em]"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        Describe What Happened <span style={{ color: '#C88A55' }}>*</span>
+                      </label>
+                      <textarea
+                        id="koma-report-desc"
+                        rows={4}
+                        required
+                        value={issueDescription}
+                        onChange={(e) => {
+                          setIssueDescription(e.target.value);
+                          if (issueError) setIssueError(null);
+                        }}
+                        data-invalid={issueError ? 'true' : undefined}
+                        placeholder="Tell us what you noticed, which chapter or screen you were on, and any helpful details..."
+                        className="koma-auth-input mt-2 w-full resize-none rounded-[20px] px-4 py-3 text-[14px] leading-[1.55]"
+                      />
+                      {issueError && (
+                        <p
+                          role="alert"
+                          className="mt-2 text-[12.5px] font-medium"
+                          style={{ color: '#D96B5E' }}
+                        >
+                          {issueError}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="pt-1">
+                      <button
+                        type="submit"
+                        disabled={isSubmittingReport}
+                        className="inline-flex h-[46px] items-center justify-center gap-2 rounded-full border-none px-7 text-[14px] font-bold transition-colors hover:bg-[#B87A45] active:scale-[0.98] disabled:opacity-60"
+                        style={{
+                          backgroundColor: '#C88A55',
+                          color: '#141413',
+                        }}
+                      >
+                        {isSubmittingReport && (
+                          <Loader2 size={15} className="koma-spinner" aria-hidden="true" />
+                        )}
+                        <span>{isSubmittingReport ? 'Sending…' : 'Send Report'}</span>
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {sessionReports.length > 0 && (
+                  <section aria-label="Recent reports" className="mt-9">
+                    <p
+                      className="text-[10.5px] font-bold uppercase tracking-[0.14em]"
+                      style={{ color: '#C88A55' }}
+                    >
+                      Recent Reports ({sessionReports.length})
+                    </p>
+                    <ul className="mt-3 space-y-2.5">
+                      {sessionReports.slice(0, 4).map((rep) => (
+                        <li
+                          key={rep.id}
+                          className="flex items-baseline justify-between gap-3 text-[13.5px]"
+                        >
+                          <span
+                            className="truncate font-semibold"
+                            style={{ color: 'var(--text-primary)' }}
+                          >
+                            {rep.category}
+                            {rep.target ? ` · ${rep.target}` : ''}
+                          </span>
+                          <span
+                            className="shrink-0 text-[11.5px]"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            Sent
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+              </div>
             )}
-          </div>
+          </>
         )}
 
         <LegalSignatureEndMark />

@@ -1,4 +1,16 @@
-import type { NavEntry } from '../types/manga';
+import type { LegalSupportPageId, NavEntry } from '../types/manga';
+
+const DIRECT_LEGAL_ROUTES = new Set<LegalSupportPageId>([
+  'about',
+  'faq',
+  'terms',
+  'privacy',
+  'dmca',
+  'contact',
+  'help',
+  'request',
+  'report',
+]);
 
 export function resolveInitialNavStackFromUrl(
   pathname: string,
@@ -66,6 +78,20 @@ export function resolveInitialNavStackFromUrl(
     return [
       { type: 'home', scrollY: 0 },
       { type: 'profile', scrollY: 0 },
+    ];
+  }
+  if (cleanPath === '/download-app' || cleanPath === '/download') {
+    return [
+      { type: 'home', scrollY: 0 },
+      { type: 'download-app', scrollY: 0 },
+    ];
+  }
+
+  const slug = cleanPath.slice(1) as LegalSupportPageId;
+  if (DIRECT_LEGAL_ROUTES.has(slug)) {
+    return [
+      { type: 'home', scrollY: 0 },
+      { type: 'legal', pageId: slug, scrollY: 0 },
     ];
   }
 

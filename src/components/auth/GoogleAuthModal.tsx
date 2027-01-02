@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronRight, Loader2, Mail, X } from 'lucide-react';
+import { useKoma } from '../../context/KomaContext';
 import { type GoogleDemoAccount, validateEmail } from '../../data/auth';
-import { komaApi } from '../../services/komaApi';
 
 interface GoogleAuthModalProps {
   open: boolean;
   onClose: () => void;
-  onSelectAccount: (account: { name?: string; email: string }) => void;
+  onSelectAccount: (account: { name?: string; email: string }) => void | Promise<void>;
   acquireOverlayLock: () => () => void;
 }
 
@@ -49,7 +49,8 @@ export function GoogleAuthModal({
   onSelectAccount,
   acquireOverlayLock,
 }: GoogleAuthModalProps) {
-  const googleAccounts = useMemo(() => komaApi.getGoogleDemoAccounts(), []);
+  const { presets } = useKoma();
+  const googleAccounts = presets.googleDemoAccounts;
   const [selectedEmail, setSelectedEmail] = useState<string | null>(null);
   const [showCustomForm, setShowCustomForm] = useState(false);
   const [customEmail, setCustomEmail] = useState('');

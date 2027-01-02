@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import { type NewsUpdateItem, type UpdateQuickFact } from '../../data/updates';
 import { useKoma } from '../../context/KomaContext';
-import { komaApi } from '../../services/komaApi';
 import { computeReadingProgress, getNextArticles } from '../../utils/updatesHelpers';
 import { EmptyState } from '../common/EmptyState';
 
@@ -56,6 +55,7 @@ export function ArticleReaderPage({ articleItem }: ArticleReaderPageProps) {
     articleReactions,
     toggleArticleReaction,
     catalogMap,
+    newsUpdates,
     showToast,
   } = useKoma();
 
@@ -75,7 +75,6 @@ export function ArticleReaderPage({ articleItem }: ArticleReaderPageProps) {
     : null;
   const isSeriesSaved = relatedSeries ? savedIds.includes(relatedSeries.id) : false;
 
-  const newsUpdates = useMemo(() => komaApi.getUpdates(), []);
   const nextArticles = useMemo(
     () => getNextArticles(newsUpdates, articleItem.id, 2),
     [newsUpdates, articleItem.id]
